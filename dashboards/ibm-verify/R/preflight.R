@@ -11,7 +11,8 @@ run_preflight_safety_check <- function(con,
                                        lookback_days = 14L,
                                        min_auth_success_rate = 0.50,
                                        collapse_to = 0.10,
-                                       collapse_min_prior = 100) {
+                                       collapse_min_prior = 100,
+                                       coverage_min_days = 7L) {
 
   # Helpers --------------------------------------------------------------------
 
@@ -112,25 +113,30 @@ run_preflight_safety_check <- function(con,
   # An application that quietly stops reporting while the tables stay current
   # renders as a service nobody used, not as a gap. Internal services are low
   # volume and exempt, here and in check 5; unlabelled ones count as external.
+  # Only a service used on coverage_min_days or more counts: a month's silence
+  # after a few days of traffic, such as a go-live burst, is not evidence of a
+  # fault.
   service_window_sso_events <- function(as_of) {
     labelled_app_logins(con) |>
       filter(!coalesce(is_internal, FALSE)) |>
       in_window(as_of) |>
-      group_by(service_name) |>
-      summarise(sso_events = sum(total_logins), .groups = "drop")
+      group_by(service_name, date) |>
+      summarise(sso_events = sum(total_logins), .groups = "drop_last") |>
+      summarise(active_days = sum(sso_events > 0),
+                sso_events = sum(sso_events), .groups = "drop")
   }
 
   current <- service_window_sso_events(as_of)
   prior <- service_window_sso_events(as_of - summary_window_days)
 
   went_quiet <- prior |>
-    filter(sso_events > 0) |>
+    filter(active_days >= coverage_min_days) |>
     anti_join(filter(current, sso_events > 0), by = "service_name")
 
   record_check(
     "service-coverage",
-    glue("Every external service with traffic in the preceding ",
-         "{summary_window_days} days must still have traffic"),
+    glue("Every external service with traffic on {coverage_min_days} or more ",
+         "of the preceding {summary_window_days} days must still have traffic"),
     passed = nrow(went_quiet) == 0,
     details = if (nrow(went_quiet) == 0) {
       glue("{nrow(current)} external service(s) reporting SSO events in the ",
@@ -138,8 +144,9 @@ run_preflight_safety_check <- function(con,
     } else {
       glue(
         "{went_quiet$service_name}: {format(went_quiet$sso_events, big.mark = ',')} ",
-        "SSO event(s) in the preceding {summary_window_days} days and none since; ",
-        "check whether the application stopped reporting or stopped being used"
+        "SSO event(s) on {went_quiet$active_days} day(s) of the preceding ",
+        "{summary_window_days} days and none since; check whether the ",
+        "application stopped reporting or stopped being used"
       )
     }
   )
@@ -235,7 +242,8 @@ run_preflight_safety_check <- function(con,
   }
 
   collapsed <- full_join(
-    rename(current, now = sso_events), rename(prior, before = sso_events),
+    select(current, service_name, now = sso_events),
+    select(prior, service_name, before = sso_events),
     by = "service_name"
   ) |>
     mutate(now = coalesce(now, 0), before = coalesce(before, 0)) |>

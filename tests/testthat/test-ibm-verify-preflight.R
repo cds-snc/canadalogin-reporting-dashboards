@@ -86,6 +86,43 @@ test_that("service coverage fails when a service with traffic goes quiet", {
   expect_match(check_named(result, "service-coverage")$details, "^Service B:")
 })
 
+# app-b with 5 SSO events on each of `n` days of the prior window, then none.
+# Under check 5's 100-event floor, so only service coverage can flag it.
+ibm_sparse_apps <- function(n) {
+  sparse_days <- seq(as.Date("2026-08-01"), by = "day", length.out = n)
+  ibm_apps() |>
+    dplyr::filter(application_name != "app-b") |>
+    dplyr::bind_rows(
+      ibm_apps(days = sparse_days, applications = "app-b") |>
+        dplyr::mutate(total_logins = 5)
+    )
+}
+
+test_that("service coverage ignores a sparse service going quiet", {
+  result <- run_ibm_preflight(ibm_with_data(apps = ibm_sparse_apps(6)))
+  expect_true(result$passed)
+})
+
+test_that("service coverage fails a service used on the minimum days going quiet", {
+  result <- run_ibm_preflight(ibm_with_data(apps = ibm_sparse_apps(7)))
+  expect_identical(failed_slugs(result), "service-coverage")
+  expect_match(check_named(result, "service-coverage")$details,
+               "^Service B: 35 SSO event\\(s\\) on 7 day\\(s\\)")
+})
+
+test_that("service coverage counts a day once across a service's applications", {
+  # Service B's two applications share the same 6 days.
+  twin <- ibm_sparse_apps(6) |>
+    dplyr::filter(application_name == "app-b") |>
+    dplyr::mutate(application_id = "id-app-b2", application_name = "app-b2")
+  env <- ibm_with_data(
+    apps = dplyr::bind_rows(ibm_sparse_apps(6), twin),
+    lookup = dplyr::add_row(ibm_lookup, alias = c("app-b2", "id-app-b2"),
+                            service_name = "Service B", is_internal = FALSE)
+  )
+  expect_true(run_ibm_preflight(env)$passed)
+})
+
 test_that("service coverage ignores an internal service going quiet", {
   apps <- dplyr::filter(ibm_apps(), !(application_name == "cl-admin" &
                                         date > as.Date("2026-08-19")))
