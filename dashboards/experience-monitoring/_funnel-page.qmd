@@ -91,7 +91,7 @@ p <- ggplot() +
 
 # The logo is sized as a fraction of figure height, so a small figure needs a
 # smaller fraction.
-add_cds_logo(add_watermark(p, date = data_through), height = 0.09)
+add_cds_logo(add_watermark(p, lifecycle, date = data_through), height = 0.09)
 ```
 
 `r h_row` Row {height="auto"}

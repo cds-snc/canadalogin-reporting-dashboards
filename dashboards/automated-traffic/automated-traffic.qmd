@@ -9,6 +9,9 @@ format:
     include-after-body: analytics-tag.html # see _analytics.qmd
 params:
   ga_page_title: "Automated Traffic Dashboard"
+  # alpha, beta, internal, external, unmonitored or retired; see
+  # common/lifecycle.R
+  lifecycle: internal
 ---
 
 ```{r setup}
@@ -63,6 +66,9 @@ known_bot_days <- tibble::tribble(
 # The working directory is this folder; the shared layer is two levels up.
 source("../../common/setup.R")
 
+# Stops the render on a missing or unknown value.
+lifecycle <- check_lifecycle(params$lifecycle)
+
 source("R/metrics.R")
 source("R/preflight.R")
 
@@ -84,7 +90,7 @@ con <- connect_athena()
 
 # A failed check adds a banner. See R/preflight.R.
 preflight <- run_preflight_safety_check(con, thresholds, known_bot_days)
-write_preflight_status(preflight)
+write_preflight_status(preflight, lifecycle)
 
 # Yesterday is the newest whole day; the event stream also holds today's.
 through <- toronto_today() - 1L
@@ -118,16 +124,10 @@ page_header <- "page-header.html"
 
 write_preflight_banner(preflight, page_header)
 
-cat(
-  c(
-    '<div class="page-strip">',
-    # "Most": GA runs a day behind the rest; the calendar's outline shows it.
-    glue("  <p><strong>Most data through {format_long_date(through)}.</strong> ",
-         "Internal to Enterprise Digital Credentials, not for public ",
-         "consumption.</p>"),
-    "</div>"
-  ),
-  file = page_header, sep = "\n", append = TRUE
+# "Most": GA runs a day behind the rest; the calendar's outline shows it.
+write_page_strip(
+  lifecycle, glue("Most data through {format_long_date(through)}"),
+  page_header
 )
 
 # Presentation ---------------------------------------------------------------
@@ -155,7 +155,8 @@ ink <- "#1F2933"
 
 brand_figure <- function(p, height = 0.09) {
   add_cds_logo(
-    add_watermark(p, report_name = "CanadaLogin Automated Traffic",
+    add_watermark(p, lifecycle,
+                  report_name = "CanadaLogin Automated Traffic",
                   date = through),
     height = height
   )

@@ -90,13 +90,15 @@ add_cds_logo <- function(plot,
 
 # Watermark -------------------------------------------------------------------
 
-# Light bottom-right watermark: report name and data-through date. A dashboard
-# other than the default passes its own report_name.
+# Light bottom-right watermark: report name, lifecycle label if it has one,
+# and data-through date. A dashboard other than the default passes its own
+# report_name. The label travels with a screenshot that leaves the strip behind.
 add_watermark <- function(plot,
+                          lifecycle,
                           report_name = "CanadaLogin Experience",
                           date = Sys.Date()) {
   if (inherits(date, "Date")) date <- format(date, "%B %e, %Y")
-  label <- paste0(report_name, " // Data through ", trimws(date))
+  label <- watermark_label(lifecycle, report_name, date)
   font_family <- if (register_cds_fonts()) cds_font else ""
   current_margin <- ggplot2::calc_element("plot.margin", plot$theme)
   if (is.null(current_margin)) current_margin <- ggplot2::margin(5.5, 5.5, 5.5, 5.5)
@@ -111,6 +113,14 @@ add_watermark <- function(plot,
       colour = "grey65",
       family = font_family
     )
+}
+
+# Watermark text, with the lifecycle label in brackets after the name if it has
+# one: CanadaLogin Errors (Beta) // Data through November 22, 2026.
+watermark_label <- function(lifecycle, report_name, date) {
+  stage <- lifecycle_label(lifecycle)
+  name <- if (is.na(stage)) report_name else paste0(report_name, " (", stage, ")")
+  paste0(name, " // Data through ", trimws(date))
 }
 
 # Brand typography ------------------------------------------------------------

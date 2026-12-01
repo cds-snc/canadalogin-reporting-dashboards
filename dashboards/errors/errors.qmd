@@ -20,6 +20,9 @@ format:
           </script>
 params:
   ga_page_title: "Errors Dashboard"
+  # alpha, beta, internal, external, unmonitored or retired; see
+  # common/lifecycle.R
+  lifecycle: beta
 ---
 
 ```{r setup}
@@ -53,6 +56,9 @@ thresholds <- list(
 # The working directory is this folder; the shared layer is two levels up.
 source("../../common/setup.R")
 
+# Stops the render on a missing or unknown value.
+lifecycle <- check_lifecycle(params$lifecycle)
+
 source("R/metrics.R")
 source("R/preflight.R")
 
@@ -60,7 +66,7 @@ con <- connect_athena()
 
 # A failed check adds a banner. See R/preflight.R.
 preflight <- run_preflight_safety_check(con, thresholds)
-write_preflight_status(preflight)
+write_preflight_status(preflight, lifecycle)
 
 week <- report_week(toronto_today())
 from <- min(weeks_needed(week, thresholds),
@@ -91,16 +97,10 @@ page_header <- "page-header.html"
 
 write_preflight_banner(preflight, page_header)
 
-cat(
-  c(
-    '<div class="page-strip">',
-    # Through the report week's Sunday: days after it are not a whole week yet.
-    glue("  <p><strong>Data through {format_long_date(week$end)}.</strong> ",
-         "Internal to Enterprise Digital Credentials, not for public ",
-         "consumption.</p>"),
-    "</div>"
-  ),
-  file = page_header, sep = "\n", append = TRUE
+# Through the report week's Sunday: days after it are not a whole week yet.
+write_page_strip(
+  lifecycle, glue("Data through {format_long_date(week$end)}"),
+  page_header
 )
 
 # Presentation ---------------------------------------------------------------
@@ -197,7 +197,7 @@ week_end_of <- function(monday) monday + 6L
 
 brand_figure <- function(p) {
   add_cds_logo(
-    add_watermark(p, report_name = "CanadaLogin Errors", date = week$end),
+    add_watermark(p, lifecycle, report_name = "CanadaLogin Errors", date = week$end),
     height = 0.09
   )
 }

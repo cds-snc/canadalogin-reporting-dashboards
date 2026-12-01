@@ -59,7 +59,7 @@ test_that("the banner leaves a check's details out", {
 
 test_that("the status file records a pass", {
   path <- withr::local_tempfile(fileext = ".json")
-  write_preflight_status(passing_result, path)
+  write_preflight_status(passing_result, "internal", path)
   status <- jsonlite::read_json(path)
   expect_true(status$passed)
   expect_length(status$failed, 0)
@@ -67,7 +67,7 @@ test_that("the status file records a pass", {
 
 test_that("the status file records a failure with its slug and title", {
   path <- withr::local_tempfile(fileext = ".json")
-  write_preflight_status(failing_result(), path)
+  write_preflight_status(failing_result(), "internal", path)
   status <- jsonlite::read_json(path)
   expect_false(status$passed)
   expect_identical(status$failed[[1]]$slug, "some-check")
@@ -76,7 +76,7 @@ test_that("the status file records a failure with its slug and title", {
 
 test_that("the status file writes several details as an array", {
   path <- withr::local_tempfile(fileext = ".json")
-  write_preflight_status(failing_result(), path)
+  write_preflight_status(failing_result(), "internal", path)
   status <- jsonlite::read_json(path)
   expect_identical(unlist(status$failed[[1]]$details),
                    c("first problem", "second problem"))
@@ -85,20 +85,32 @@ test_that("the status file writes several details as an array", {
 # Publishing expects one detail to be a scalar.
 test_that("the status file writes a single detail as a bare string", {
   path <- withr::local_tempfile(fileext = ".json")
-  write_preflight_status(failing_result("only problem"), path)
+  write_preflight_status(failing_result("only problem"), "internal", path)
   raw <- paste(readLines(path), collapse = "\n")
   expect_match(raw, '"details": "only problem"', fixed = TRUE)
 })
 
 test_that("the status file stamps a UTC time", {
   path <- withr::local_tempfile(fileext = ".json")
-  write_preflight_status(passing_result, path)
+  write_preflight_status(passing_result, "internal", path)
   status <- jsonlite::read_json(path)
   expect_match(status$generated_at, "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$")
 })
 
 test_that("the status writer returns whether the checks passed", {
   path <- withr::local_tempfile(fileext = ".json")
-  expect_true(write_preflight_status(passing_result, path))
-  expect_false(write_preflight_status(failing_result(), path))
+  expect_true(write_preflight_status(passing_result, "internal", path))
+  expect_false(write_preflight_status(failing_result(), "internal", path))
+})
+
+test_that("the status file records the lifecycle", {
+  path <- withr::local_tempfile(fileext = ".json")
+  write_preflight_status(passing_result, "beta", path)
+  expect_identical(jsonlite::read_json(path)$lifecycle, "beta")
+})
+
+test_that("the status writer refuses an unknown lifecycle", {
+  path <- withr::local_tempfile(fileext = ".json")
+  expect_error(write_preflight_status(passing_result, "gamma", path),
+               "must be one of")
 })

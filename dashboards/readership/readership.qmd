@@ -9,6 +9,9 @@ format:
     include-after-body: analytics-tag.html # see _analytics.qmd
 params:
   ga_page_title: "Reporting Readership Dashboard"
+  # alpha, beta, internal, external, unmonitored or retired; see
+  # common/lifecycle.R
+  lifecycle: internal
 ---
 
 ```{r setup}
@@ -17,6 +20,9 @@ params:
 # The working directory is this folder; the shared layer is two levels up.
 source("../../common/setup.R")
 
+# Stops the render on a missing or unknown value.
+lifecycle <- check_lifecycle(params$lifecycle)
+
 source("R/metrics.R")
 source("R/preflight.R")
 
@@ -24,7 +30,7 @@ con <- connect_athena()
 
 # A failed check adds a banner. See R/preflight.R.
 preflight <- run_preflight_safety_check(con)
-write_preflight_status(preflight)
+write_preflight_status(preflight, lifecycle)
 
 traffic <- page_traffic(con)
 events <- page_events(con)
@@ -54,15 +60,9 @@ page_header <- "page-header.html"
 
 write_preflight_banner(preflight, page_header)
 
-cat(
-  c(
-    '<div class="page-strip">',
-    glue("  <p><strong>Data through {format_long_date(through)}.</strong> ",
-         "Internal to Enterprise Digital Credentials, not for public ",
-         "consumption.</p>"),
-    "</div>"
-  ),
-  file = page_header, sep = "\n", append = TRUE
+write_page_strip(
+  lifecycle, glue("Data through {format_long_date(through)}"),
+  page_header
 )
 
 # Presentation ---------------------------------------------------------------
@@ -100,7 +100,8 @@ week_axis <- function(weeks) {
 
 brand_figure <- function(p, height = 0.09) {
   add_cds_logo(
-    add_watermark(p, report_name = "CanadaLogin Reporting Readership",
+    add_watermark(p, lifecycle,
+                  report_name = "CanadaLogin Reporting Readership",
                   date = through),
     height = height
   )

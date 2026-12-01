@@ -43,11 +43,14 @@ write_preflight_banner <- function(result, path = "page-header.html") {
 # Status file ----------------------------------------------------------------
 
 # Machine-readable version of the banner, for unattended renders: CI reads
-# this and fails the run on a failed check.
-write_preflight_status <- function(result, path = "preflight-status.json") {
+# this and fails the run on a failed check, and publishing reads the lifecycle
+# to choose Slack channels.
+write_preflight_status <- function(result, lifecycle,
+                                   path = "preflight-status.json") {
   jsonlite::write_json(
     list(
       passed = result$passed,
+      lifecycle = check_lifecycle(lifecycle),
       generated_at = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
       failed = purrr::map(result$failed, \(check) {
         list(

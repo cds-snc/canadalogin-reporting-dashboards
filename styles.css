@@ -111,6 +111,69 @@
   font-weight: 600;
 }
 
+/* Tints by lifecycle (common/lifecycle.R). Each also leads with a bold label,
+   so none relies on colour alone, and none is red, which is the preflight
+   banner's. internal and external keep the grey above. */
+.page-strip-alpha,
+.page-strip-beta {
+  background: #e8f0f8;
+  border-bottom-color: #b5cde6;
+  color: #24476b;
+}
+
+.page-strip-alpha strong,
+.page-strip-beta strong {
+  color: #173250;
+}
+
+.page-strip-unmonitored {
+  background: #fdf3e1;
+  border-bottom-color: #e8c37a;
+  color: #5c4210;
+}
+
+.page-strip-unmonitored strong {
+  color: #3f2d08;
+}
+
+.page-strip-retired {
+  background: #dfe2e5;
+  border-bottom-color: #b9bec4;
+  color: #333333;
+}
+
+.page-strip-retired strong {
+  color: #1a1a1a;
+}
+
+/* The lifecycle label, a solid badge so the eye finds it before the text.
+   White on each fill passes WCAG AA for small text. */
+.page-strip-label {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 0.25rem;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: 0.05em;
+}
+
+.page-strip-alpha .page-strip-label,
+.page-strip-beta .page-strip-label {
+  background: #24476b;
+}
+
+.page-strip-unmonitored .page-strip-label {
+  background: #8a5a00;
+}
+
+.page-strip-retired .page-strip-label {
+  background: #4a4f55;
+}
+
 /* Prose under a table or chart, set smaller than the numbers above it. */
 .figure-note {
   font-size: 0.8rem;

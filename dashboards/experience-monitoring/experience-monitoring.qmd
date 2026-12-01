@@ -13,11 +13,17 @@ format:
     include-after-body: analytics-tag.html
 params:
   ga_page_title: "Experience Dashboard"
+  # alpha, beta, internal, external, unmonitored or retired; see
+  # common/lifecycle.R
+  lifecycle: internal
 ---
 
 ```{r setup}
 # The working directory is this folder; the shared layer is two levels up.
 source("../../common/setup.R")
+
+# Stops the render on a missing or unknown value.
+lifecycle <- check_lifecycle(params$lifecycle)
 
 source("R/metrics.R")
 source("R/preflight.R")
@@ -56,7 +62,7 @@ ga_lag <- 2L
 preflight <- run_preflight_safety_check(
   con, today = Sys.Date(), ga_export_lag_days = ga_lag
 )
-write_preflight_status(preflight)
+write_preflight_status(preflight, lifecycle)
 
 today <- Sys.Date()
 as_of <- today - ga_lag        # GA's ~2-day processing lag; newest day expected
@@ -98,16 +104,7 @@ page_header <- "page-header.html"
 
 write_preflight_banner(preflight, page_header)
 
-cat(
-  c(
-    '<div class="page-strip">',
-    glue("  <p><strong>Data through {data_through_label}.</strong> ",
-         "Internal to Enterprise Digital Credentials, not for public ",
-         "consumption.</p>"),
-    "</div>"
-  ),
-  file = page_header, sep = "\n", append = TRUE
-)
+write_page_strip(lifecycle, glue("Data through {data_through_label}"), page_header)
 
 # Whole-number percent, or "n/a" for an undefined rate.
 fmt_pct <- function(x) ifelse(is.na(x), "n/a", paste0(round(x * 100), "%"))
@@ -628,7 +625,7 @@ p <- help_window |>
     subtitle = "Daily views across every page of the CanadaLogin help stream."
   )
 
-add_cds_logo(add_watermark(p, date = data_through), height = 0.09)
+add_cds_logo(add_watermark(p, lifecycle, date = data_through), height = 0.09)
 ```
 
 ##### Row
@@ -780,7 +777,7 @@ p <- cowplot::plot_grid(
   ncol = 1, align = "v", axis = "lr", rel_heights = c(1.7, 1)
 )
 
-add_cds_logo(add_watermark(p, date = data_through), height = 0.09)
+add_cds_logo(add_watermark(p, lifecycle, date = data_through), height = 0.09)
 ```
 
 ##### Row
