@@ -68,8 +68,10 @@ write_page_strip(
 # Presentation ---------------------------------------------------------------
 
 # Chart colours from _theme.scss: margin red for the newest Signal Check and
-# our own links, sepia ink for the rest, paper behind.
-palette <- list(accent = "#A63A26", ink = "#3B2A20", quiet = "#D6CBB9")
+# our own links, sepia ink for the rest, paper behind. `scrolled` is a step
+# darker than `quiet`, to show behind solid ink.
+palette <- list(accent = "#A63A26", ink = "#3B2A20", quiet = "#D6CBB9",
+                scrolled = "#BDAE97")
 
 # One ink per Signal Check in the daily chart, cycled oldest first so
 # neighbours differ; the newest takes the margin red.
@@ -147,6 +149,66 @@ dwell_panels <- function(curve, panel, ncol, colours = NULL) {
           strip.background = element_blank(),
           strip.text = element_text(face = "bold", hjust = 0, size = 11)) +
     labs(x = "Time on the page, visible", y = "Page views still open")
+}
+
+# One page per Signal Check, top to bottom: a funnel of the share that saw
+# each section over a pale one of the share that scrolled that far. The
+# Fritsch-Carlson outline never bulges past the sections either side of it.
+# Untracked Signal Checks are blank; printed ones say how often, bottom right.
+seen_funnels <- function(seen, prints) {
+  n <- length(edition_sections)
+  points <- seen |>
+    dplyr::filter(tracked) |>
+    dplyr::mutate(y = n + 1 - as.integer(section),
+                  newest = number == max(number))
+  outline <- function(value) {
+    points |>
+      dplyr::reframe({
+        f <- stats::splinefun(y, .data[[value]], method = "monoH.FC")
+        yy <- seq(1, n, length.out = 200)
+        tibble::tibble(y = yy, half = pmin(1, pmax(0, f(yy))) / 2)
+      }, .by = c(panel, newest))
+  }
+  blank <- seen |>
+    dplyr::filter(!tracked) |>
+    dplyr::distinct(panel)
+  printed <- prints |>
+    dplyr::filter(prints > 0) |>
+    dplyr::mutate(label = dplyr::if_else(
+      prints == 1, "Printed once", paste("Printed", comma(prints), "times")
+    ))
+
+  ggplot() +
+    geom_rect(data = blank, aes(xmin = -0.5, xmax = 0.5, ymin = 1, ymax = n),
+              fill = "grey95") +
+    geom_text(data = blank, aes(x = 0, y = (n + 1) / 2), label = "Not tracked",
+              colour = "grey55", size = 3.3, fontface = "italic") +
+    geom_ribbon(data = outline("scrolled"),
+                aes(y = y, xmin = -half, xmax = half),
+                fill = palette$scrolled, orientation = "y") +
+    geom_ribbon(data = outline("share"),
+                aes(y = y, xmin = -half, xmax = half, fill = newest),
+                orientation = "y") +
+    geom_segment(data = points, aes(x = -share / 2, xend = share / 2, y = y,
+                                    yend = y),
+                 colour = "white", linewidth = 0.4, alpha = 0.7) +
+    geom_label(data = points, aes(x = 0, y = y, label = percent(share, 1)),
+               size = 3, linewidth = 0, fill = "white", colour = palette$ink,
+               label.padding = unit(0.12, "lines")) +
+    geom_text(data = printed, aes(x = 0.48, y = 0.67, label = label),
+              hjust = 1, vjust = 0, size = 3, colour = "grey35") +
+    scale_fill_manual(values = c(`TRUE` = palette$accent,
+                                 `FALSE` = palette$ink), guide = "none") +
+    scale_y_continuous(breaks = seq_len(n), labels = rev(unname(edition_sections)),
+                       limits = c(0.6, n + 0.25), expand = expansion(0),
+                       sec.axis = dup_axis(name = NULL)) +
+    scale_x_continuous(limits = c(-0.5, 0.5), breaks = NULL) +
+    facet_wrap(~panel, nrow = 1, drop = FALSE) +
+    theme_cds() +
+    theme(panel.grid = element_blank(),
+          strip.background = element_blank(),
+          strip.text = element_text(face = "bold", hjust = 0, size = 11)) +
+    labs(x = NULL, y = NULL)
 }
 
 # Sessions by where they started, one stacked bar per row of `group`, in the
@@ -329,6 +391,16 @@ window_curve <- edition_window_events(
   ))
 window_dwell <- edition_dwell(events, editions)
 
+# Sections seen and prints on the same six, blank where the page did not tag
+# them yet.
+reading <- reading_events(con)
+charted_editions <- dplyr::filter(editions, number %in% charted$number)
+panels <- dplyr::distinct(window_curve, number, panel)
+seen <- sections_seen(events, reading, charted_editions) |>
+  dplyr::left_join(panels, by = "number")
+prints <- edition_prints(reading, charted_editions) |>
+  dplyr::left_join(panels, by = "number")
+
 daily <- days |>
   dplyr::filter(day >= chart_from, day <= through)
 
@@ -460,6 +532,35 @@ least that long. The pale lines behind it are the other Signal Checks, for
 comparison. Where it crosses the dashed line is the median read. A tab
 in the background does not count. Most Signal Checks have a few dozen views, so
 one reader can move a curve by several percentage points.
+:::
+
+:::
+
+## Row {height="auto"}
+
+::: {.card title="How far Signal Check readers scroll, and what they stop to focus on, first 14 days"}
+
+```{r sections-seen-chart}
+#| fig-width: 12
+#| fig-height: 3.5
+#| fig-alt: |
+#|   One page-shaped funnel for each of the six newest Signal Checks, running
+#|   from the intro at the top through three figures to the footer. Each is
+#|   as wide as the share of page views that stopped on that section, over a
+#|   pale funnel of the share that scrolled at least that far. Signal Checks
+#|   from before section tracking are blank. A Signal Check that was printed
+#|   gives the number of prints in its bottom right corner.
+brand_figure(seen_funnels(seen, prints), height = 0.08)
+```
+
+::: {.figure-note}
+Each funnel is as wide as the share of page views that stopped on a section:
+half of it, or half the screen, in view for at least 2 seconds. Scrolling
+straight past does not count, so a section can show fewer readers than one
+below it. The pale funnel behind is at least how many scrolled that far: the
+most that stopped on that section or any below it. Signal Checks before 30
+November were not tracked. A print is counted when the print dialogue opens,
+which includes saving as PDF.
 :::
 
 :::

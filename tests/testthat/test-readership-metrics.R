@@ -147,6 +147,86 @@ test_that("dwell is pooled across days by page view, not by user", {
   expect_equal(curve$share[curve$seconds == 60], 0.4)
 })
 
+# Sections seen ---------------------------------------------------------------
+
+# Section views on Signal Check #5, sent 2026-10-03, which has 16 page views
+# through the render: ten on the day and two a day after.
+sections_of <- function(section, events, day = "2026-10-03",
+                        stamp = "20261003", eventname = "section_view") {
+  tibble::tibble(day = as.Date(day),
+                 pagepath_redacted = readership_edition(stamp),
+                 eventname = eventname, section = section, events = events)
+}
+
+seen_for <- function(sections) {
+  traffic <- readership_traffic()
+  readership$sections_seen(readership_events(traffic), sections,
+                           readership$edition_list(traffic))
+}
+
+test_that("sections seen are a share of page views, top of the page first", {
+  seen <- seen_for(sections_of(c("footer", "intro", "figure-1"), c(4, 16, 8)))
+  five <- dplyr::filter(seen, number == 5)
+  expect_identical(as.character(five$section),
+                   c("intro", "figure-1", "figure-2", "figure-3", "footer"))
+  expect_equal(five$share, c(1, 0.5, 0, 0, 0.25))
+})
+
+test_that("a section seen more than the one above it lifts the scrolled floor", {
+  # Readers who saw Figure 3 scrolled past Figure 2, even if it did not count.
+  seen <- seen_for(sections_of(names(readership$edition_sections),
+                               c(16, 16, 8, 12, 4)))
+  five <- dplyr::filter(seen, number == 5)
+  expect_equal(five$share, c(1, 1, 0.5, 0.75, 0.25))
+  expect_equal(five$scrolled, c(1, 1, 0.75, 0.75, 0.25))
+})
+
+test_that("a Signal Check with no section views is untracked, not zero", {
+  seen <- seen_for(sections_of("intro", 16))
+  four <- dplyr::filter(seen, number == 4)
+  expect_identical(nrow(four), 5L)
+  expect_false(any(four$tracked))
+  expect_true(all(is.na(four$share)) && all(is.na(four$scrolled)))
+})
+
+test_that("section views after the first 14 days are left out", {
+  # Signal Check #3 was sent 2026-08-10; day 14 is 2026-08-24.
+  late <- sections_of("intro", 5, day = "2026-08-24", stamp = "20260810")
+  seen <- seen_for(late)
+  expect_false(any(seen$tracked[seen$number == 3]))
+})
+
+test_that("a section the page does not tag is ignored", {
+  seen <- seen_for(sections_of(c("intro", "figure-4"), c(16, 9)))
+  expect_identical(nrow(dplyr::filter(seen, number == 5)), 5L)
+  expect_equal(seen$share[seen$number == 5 & seen$section == "intro"], 1)
+})
+
+test_that("a print is no section", {
+  reading <- dplyr::bind_rows(
+    sections_of("intro", 16),
+    sections_of(NA_character_, 3, eventname = "print")
+  )
+  five <- dplyr::filter(seen_for(reading), number == 5)
+  expect_identical(nrow(five), 5L)
+  expect_equal(five$share[five$section == "intro"], 1)
+})
+
+test_that("prints are counted in the first 14 days, zero where none", {
+  reading <- dplyr::bind_rows(
+    sections_of(NA_character_, 2, eventname = "print"),
+    sections_of(NA_character_, 1, day = "2026-10-04", eventname = "print"),
+    # Signal Check #3's day 14, past its window.
+    sections_of(NA_character_, 4, day = "2026-08-24", stamp = "20260810",
+                eventname = "print")
+  )
+  prints <- readership$edition_prints(
+    reading, readership$edition_list(readership_traffic())
+  )
+  expect_identical(prints$number, 3:5)
+  expect_equal(prints$prints, c(0, 0, 3))
+})
+
 # Dashboards and sources ----------------------------------------------------------
 
 test_that("a dashboard's accent is the primary in its theme", {

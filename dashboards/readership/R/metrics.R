@@ -16,6 +16,16 @@ edition_window_days <- 14L
 dwell_marks <- c(1, 5, 15, 30, 60, 120, 300, 600)
 dwell_events <- paste0("read_", dwell_marks, "s")
 
+# The sections a Signal Check tags with data-track, top of the page first,
+# and how the page names them. Every Signal Check has three figures.
+edition_sections <- c(
+  "intro" = "Intro",
+  "figure-1" = "Figure 1",
+  "figure-2" = "Figure 2",
+  "figure-3" = "Figure 3",
+  "footer" = "Footer"
+)
+
 edition_pattern <-
   "^/canadalogin-signal-check-publishing/r/([0-9]{8})_signal-check\\.html$"
 dashboard_pattern <- "^/canadalogin-signal-check-publishing/r/([^/]+)\\.html$"
@@ -107,6 +117,20 @@ page_events <- read_once(\(con) {
     dplyr::summarise(events = sum(eventcount, na.rm = TRUE), .groups = "drop") |>
     dplyr::collect() |>
     drop_unshown_dashboards() |>
+    dplyr::mutate(day = as.Date(date), .keep = "unused") |>
+    dplyr::arrange(day)
+})
+
+# Section views and prints per day and Signal Check, each sent once per page
+# view. A section counts after half of it (or half the screen) is in view for
+# 2 seconds. A print has no section.
+reading_events <- read_once(\(con) {
+  dplyr::tbl(con, dbplyr::in_schema("google_analytics", "meta_page_events")) |>
+    dplyr::filter(page_kind == "signal_check",
+                  eventname %in% c("section_view", "print")) |>
+    dplyr::group_by(date, pagepath_redacted, eventname, section) |>
+    dplyr::summarise(events = sum(eventcount, na.rm = TRUE), .groups = "drop") |>
+    dplyr::collect() |>
     dplyr::mutate(day = as.Date(date), .keep = "unused") |>
     dplyr::arrange(day)
 })
@@ -284,6 +308,55 @@ dwell_summary <- function(curve, by) {
       reading_seconds = reading_seconds(seconds, reached),
       .groups = "drop"
     )
+}
+
+# Sections seen ---------------------------------------------------------------
+
+# One row per edition and section, top of the page first: the share of page
+# views (from `events`) that saw the section, and the floor on the share that
+# scrolled that far, the most that saw it or any section below. An edition
+# with no section views in its window is untracked, with NA shares.
+sections_seen <- function(events, reading, editions,
+                          days = edition_window_days) {
+  views <- edition_window_events(events, editions, days) |>
+    dplyr::filter(eventname == "page_view") |>
+    dplyr::summarise(page_views = sum(events), .by = number)
+  seen <- edition_window_events(reading, editions, days) |>
+    dplyr::filter(eventname == "section_view",
+                  section %in% names(edition_sections)) |>
+    dplyr::summarise(seen = sum(events), .by = c(number, section))
+
+  tidyr::crossing(dplyr::select(editions, number, label),
+                  section = names(edition_sections)) |>
+    dplyr::left_join(views, by = "number") |>
+    dplyr::left_join(seen, by = c("number", "section")) |>
+    dplyr::mutate(
+      section = factor(section, levels = names(edition_sections)),
+      tracked = any(!is.na(seen)) & dplyr::coalesce(page_views, 0) > 0,
+      .by = number
+    ) |>
+    dplyr::arrange(number, section) |>
+    dplyr::mutate(
+      # Capped at 100%, as dwell is: a view just outside the window can still
+      # have its sections inside it.
+      share = dplyr::if_else(tracked,
+                             pmin(dplyr::coalesce(seen, 0) / page_views, 1),
+                             NA_real_),
+      scrolled = rev(cummax(rev(dplyr::coalesce(share, 0)))),
+      scrolled = dplyr::if_else(tracked, scrolled, NA_real_),
+      .by = number
+    ) |>
+    dplyr::select(number, label, section, tracked, page_views, share, scrolled)
+}
+
+# Prints per edition in its window, zero where nobody printed.
+edition_prints <- function(reading, editions, days = edition_window_days) {
+  edition_window_events(reading, editions, days) |>
+    dplyr::filter(eventname == "print") |>
+    dplyr::summarise(prints = sum(events), .by = number) |>
+    dplyr::right_join(dplyr::select(editions, number), by = "number") |>
+    dplyr::mutate(prints = dplyr::coalesce(prints, 0)) |>
+    dplyr::arrange(number)
 }
 
 # Dashboards ------------------------------------------------------------------
