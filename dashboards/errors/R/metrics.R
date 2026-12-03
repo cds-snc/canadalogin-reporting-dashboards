@@ -167,31 +167,44 @@ no_messages <- tibble::tibble(error_code = character(), message = character())
 # Bracketed so it is not read as the message itself.
 no_message <- "(No error message on record)"
 
-# One message per code from the error message catalogue, error-messages.yml:
-# each alias of an entry gets its English text, without the entry's id. GA does
-# not record an alias's namespace, so all namespaces match, and a code under two
-# entries takes the first. An IBM code the catalogue lacks falls back to IBM
-# Verify's own text from `ibm` (ibm-verify-messages.yml), marked as IBM's. NULL
+# Bracketed, like no_message, for the gaps inside an entry.
+no_entry_text <- "(No text or cause on record yet)"
+no_text <- "(No text on record yet)"
+no_cause <- "(No cause on record yet)"
+
+# The tooltip for one entry of the built catalogue: what the user saw, then
+# why. Several messages are listed one a line; an English message the
+# catalogue repeats with different French on other forms is listed once. A
+# renamed code leads with its new name.
+entry_message <- function(entry) {
+  shows <- entry$shows %||% list()
+  lines <- character()
+  if (!is.null(entry$renamed_to)) {
+    lines <- paste0("Renamed to ", entry$renamed_to, ".")
+  }
+  if (length(shows) == 0 && is.null(entry$cause)) {
+    return(paste(c(lines, no_entry_text), collapse = "\n"))
+  }
+  texts <- unique(purrr::map_chr(shows, \(item) paste0('"', item$en, '"')))
+  lines <- c(lines, switch(
+    as.character(min(length(texts), 2L)),
+    "0" = paste("Shows:", no_text),
+    "1" = paste("Shows:", texts),
+    "2" = c(paste0("Shows (", length(texts), " messages):"), paste("-", texts))
+  ))
+  c(lines, paste("Cause:", entry$cause %||% no_cause)) |> paste(collapse = "\n")
+}
+
+# One tooltip per code from the built error catalogue, error-catalog.yml,
+# keyed by GA's error_code; rename pointers arrive already resolved. NULL
 # without a catalogue, which is not the same as an empty one.
-code_messages <- function(catalogue, ibm = NULL) {
+code_messages <- function(catalogue) {
   if (is.null(catalogue)) return(NULL)
-  ibm_rows <- tibble::tibble(
-    error_code = names(ibm) %||% character(),
-    message = as.character(unlist(ibm, use.names = FALSE)) %||% character()
-  ) |>
-    dplyr::mutate(message = paste("(IBM Verify)", message))
-  rows <- purrr::map(catalogue, \(entry) {
-    codes <- purrr::imap(entry$aliases %||% list(), \(codes, namespace) {
-      codes <- as.character(unlist(codes))
-      # GA drops leading zeros from API ids: 006 arrives as 6, 000 as 0.
-      if (namespace == "api") sub("^0+(?=\\d)", "", codes, perl = TRUE) else codes
-    })
-    tibble::tibble(error_code = unlist(codes, use.names = FALSE) %||% character(),
-                   message = entry$en)
-  })
-  # Unnamed: bind_rows() reads a named list as columns, not as data frames.
-  dplyr::bind_rows(c(list(no_messages), unname(rows), list(ibm_rows))) |>
-    dplyr::distinct(error_code, .keep_all = TRUE)
+  if (length(catalogue) == 0) return(no_messages)
+  tibble::tibble(
+    error_code = names(catalogue),
+    message = purrr::map_chr(unname(catalogue), entry_message)
+  )
 }
 
 # HTML with a hover tooltip, or the HTML alone where `tip` is NA.

@@ -19,11 +19,12 @@ boxes, a chart and a table:
 - **By Error Code**: new and returning codes with at least 5 errors this week,
   then every other code with at least 20, by volume.
 
-Codes are shown raw. Hovering over one shows its message, read at render time
-from the error message catalogue in the publishing repo: the approved English
-text of the entry that lists the code as an alias. An IBM Verify code no entry
-lists shows IBM's own text, marked "(IBM Verify)". Any other code no entry lists
-says it has no message. Without the catalogue, codes have no tooltip.
+Codes are shown raw. Hovering over one shows the English message users see for
+it, or each of them when it depends on the page, and why the error happens. Both
+are read at render time from the error catalogue in the publishing repo
+(`data/error-catalog.yml`, built from `canadalogin-reporting-error-catalog`). A
+code the catalogue lacks says it has no message. Without the catalogue, codes
+have no tooltip.
 
 A feature or code is flagged when its rate this week is at least twice the
 median of the four weeks before, on at least 50 errors. A code with no errors

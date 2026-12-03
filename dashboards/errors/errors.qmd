@@ -75,13 +75,9 @@ from <- min(weeks_needed(week, thresholds),
 errors <- dplyr::filter(error_rows(con, from), day <= week$end)
 sessions <- dplyr::filter(session_days(con, from), day <= week$end)
 
-# One message per code, for the tooltips. From the private catalogue in the
-# publishing repo, else IBM Verify's own text; with no catalogue, codes have no
-# tooltip.
-messages <- code_messages(
-  private_data("error-messages.yml", read = yaml::read_yaml),
-  ibm = private_data("ibm-verify-messages.yml", read = yaml::read_yaml)
-)
+# One tooltip per code, from the built error catalogue in the publishing repo;
+# with no catalogue, codes have no tooltip.
+messages <- code_messages(private_data("error-catalog.yml", read = yaml::read_yaml))
 
 # $primary in _theme.scss; ggplot and gt cannot read the scss.
 accent <- "#952535"

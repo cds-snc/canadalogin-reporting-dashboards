@@ -180,24 +180,27 @@ test_that("small shares read as under one per cent", {
 # Messages --------------------------------------------------------------------
 
 errors_catalogue <- list(
-  "CLS-0001" = list(
-    en = "Invalid password.", fr = "Mot de passe invalide.",
-    aliases = list(api = list("006"), gcs = list("GCSP-0002"))
+  "6" = list(
+    shows = list(list(en = "Invalid password.", fr = "Mot de passe invalide.")),
+    cause = "The password is the example one.",
+    aliases = list(api = list("006"))
   ),
-  "CLS-0002" = list(
-    en = "Server error.", fr = "Erreur de serveur.",
-    aliases = list(api = list("000", "010"))
+  CSIBN0021E = list(
+    shows = list(
+      list(en = "Code is invalid.", fr = "Code invalide.", where = list("signin")),
+      list(en = "Invalid code. 3 left.", fr = NULL,
+           where = list("mfa_phone_number", "contact_phone_number_update"))
+    ),
+    cause = "The code does not match."
   ),
-  "CLM-0001" = list(
-    en = "Invalid code.", fr = "Code invalide.",
-    aliases = list(ibm = list("CSIBN0021E"), webapp = list("otp_invalid"))
-  ),
-  # The same code under a second entry.
-  "CLM-0002" = list(
-    en = "Code is invalid.", fr = "Le code est invalide.",
-    aliases = list(webapp = list("otp_invalid"))
-  ),
-  "CLP-0001" = list(en = "No aliases yet.", fr = "Aucun alias.")
+  NO_CAUSE = list(shows = list(list(en = "Something went wrong.", fr = NULL))),
+  CAUSE_ONLY = list(cause = "A known cause."),
+  STUB = list(observed = list(forms = list("signin"), last_seen = "2026-11")),
+  OLD_NAME = list(
+    renamed_to = "6",
+    shows = list(list(en = "Invalid password.", fr = "Mot de passe invalide.")),
+    cause = "The password is the example one."
+  )
 )
 
 message_of <- function(code) {
@@ -205,38 +208,74 @@ message_of <- function(code) {
   messages$message[messages$error_code == code]
 }
 
-test_that("a code's message is its entry's English text, without the id", {
-  expect_identical(message_of("GCSP-0002"), "Invalid password.")
+test_that("every key of the built catalogue gets a message", {
+  codes <- env$code_messages(errors_catalogue)$error_code
+  expect_setequal(codes, names(errors_catalogue))
 })
 
-test_that("every alias of an entry gets its message", {
-  expect_identical(message_of("10"), "Server error.")
-  expect_identical(message_of("CSIBN0021E"), "Invalid code.")
+test_that("one text shows on one line, then the cause", {
+  expect_identical(
+    message_of("6"),
+    'Shows: "Invalid password."\nCause: The password is the example one.'
+  )
 })
 
-test_that("API ids match GA's form, without leading zeros", {
-  expect_identical(message_of("6"), "Invalid password.")
-  expect_identical(message_of("0"), "Server error.")
+test_that("several messages are listed one a line, without their forms", {
+  expect_identical(message_of("CSIBN0021E"), paste(
+    "Shows (2 messages):",
+    '- "Code is invalid."',
+    '- "Invalid code. 3 left."',
+    "Cause: The code does not match.",
+    sep = "\n"
+  ))
+})
+
+test_that("one English repeated with different French per form is listed once", {
+  catalogue <- list(X = list(
+    shows = list(
+      list(en = "Cancelled.", fr = "Annulée.", where = list("signin")),
+      list(en = "Cancelled.", fr = "Annulé.", where = list("passwordrecovery"))
+    ),
+    cause = "The user cancelled."
+  ))
+  expect_identical(
+    env$code_messages(catalogue)$message,
+    'Shows: "Cancelled."\nCause: The user cancelled.'
+  )
+})
+
+test_that("a YAML 1.1 built file keeps words like No and off as text", {
+  path <- withr::local_tempfile(fileext = ".yml")
+  writeLines(c(
+    "# Source commit: abc1234", "", "%YAML 1.1", "---",
+    "'No':", "  shows:", "  - en: 'Yes'", "    fr: null", "  cause: 'off'"
+  ), path)
+  messages <- env$code_messages(yaml::read_yaml(path))
+  expect_identical(messages$error_code, "No")
+  expect_identical(messages$message, 'Shows: "Yes"\nCause: off')
+})
+
+test_that("a missing cause says so", {
+  expect_match(message_of("NO_CAUSE"), "Cause: (No cause on record yet)", fixed = TRUE)
+})
+
+test_that("a missing text says so", {
+  expect_match(message_of("CAUSE_ONLY"), "Shows: (No text on record yet)", fixed = TRUE)
+})
+
+test_that("a stub says it has neither text nor cause", {
+  expect_identical(message_of("STUB"), "(No text or cause on record yet)")
+})
+
+test_that("a renamed code leads with its new name, then the new code's text", {
+  expect_identical(message_of("OLD_NAME"), paste(
+    "Renamed to 6.", 'Shows: "Invalid password."',
+    "Cause: The password is the example one.", sep = "\n"
+  ))
+})
+
+test_that("API ids match GA's form; the zero-padded alias does not", {
   expect_identical(message_of("006"), character())
-})
-
-test_that("only API ids lose leading zeros", {
-  catalogue <- list("CLS-0001" = list(en = "A.", aliases = list(gcs = list("007"))))
-  expect_identical(env$code_messages(catalogue)$error_code, "007")
-})
-
-test_that("a code under two entries takes the first", {
-  expect_identical(message_of("otp_invalid"), "Invalid code.")
-})
-
-test_that("an entry with no aliases adds no codes", {
-  messages <- env$code_messages(errors_catalogue)
-  expect_false("No aliases yet." %in% messages$message)
-})
-
-test_that("an unquoted API id read as a number still matches", {
-  catalogue <- list("CLS-0001" = list(en = "A.", aliases = list(api = list(6L))))
-  expect_identical(env$code_messages(catalogue)$error_code, "6")
 })
 
 test_that("an empty catalogue gives no messages, but is still a catalogue", {
@@ -245,23 +284,25 @@ test_that("an empty catalogue gives no messages, but is still a catalogue", {
   expect_identical(names(messages), c("error_code", "message"))
 })
 
-test_that("an IBM code the catalogue lacks shows IBM Verify's text, marked", {
-  ibm <- list(CSIAQ0287E = "Idle for too long.", CSIBN0021E = "IBM's own words.")
-  messages <- env$code_messages(errors_catalogue, ibm = ibm)
-  expect_identical(messages$message[messages$error_code == "CSIAQ0287E"],
-                   "(IBM Verify) Idle for too long.")
-  # The catalogue's text, what users see, wins.
-  expect_identical(messages$message[messages$error_code == "CSIBN0021E"],
-                   "Invalid code.")
-})
-
-test_that("no IBM text leaves the catalogue's messages as they are", {
-  expect_identical(env$code_messages(errors_catalogue, ibm = NULL),
-                   env$code_messages(errors_catalogue))
-})
-
 test_that("no catalogue means no messages, not an error", {
   expect_null(env$code_messages(NULL))
+})
+
+test_that("the built file as yaml reads it gives the same messages", {
+  path <- withr::local_tempfile(fileext = ".yml")
+  writeLines(c(
+    "# Source commit: abc1234",
+    "'6':",
+    "  shows:",
+    "  - en: Invalid password.",
+    "    fr: null",
+    "  observed:",
+    "    last_seen: 2026-12",
+    "  updated: '2026-12-03'"
+  ), path)
+  messages <- env$code_messages(yaml::read_yaml(path))
+  expect_identical(messages$error_code, "6")
+  expect_match(messages$message, 'Shows: "Invalid password."', fixed = TRUE)
 })
 
 test_that("a code with a message gets an escaped tooltip", {
