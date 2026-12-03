@@ -169,19 +169,23 @@ seen_funnels <- function(seen, prints) {
         tibble::tibble(y = yy, half = pmin(1, pmax(0, f(yy))) / 2)
       }, .by = c(panel, newest))
   }
+  # Positions are columns, not constants: with no rows, a constant aesthetic
+  # still draws one mark in every panel.
   blank <- seen |>
     dplyr::filter(!tracked) |>
-    dplyr::distinct(panel)
+    dplyr::distinct(panel) |>
+    dplyr::mutate(xmin = -0.5, xmax = 0.5, ymin = 1, ymax = n, x = 0,
+                  y = (n + 1) / 2)
   printed <- prints |>
     dplyr::filter(prints > 0) |>
-    dplyr::mutate(label = dplyr::if_else(
+    dplyr::mutate(x = 0.48, y = 0.67, label = dplyr::if_else(
       prints == 1, "Printed once", paste("Printed", comma(prints), "times")
     ))
 
   ggplot() +
-    geom_rect(data = blank, aes(xmin = -0.5, xmax = 0.5, ymin = 1, ymax = n),
-              fill = "grey95") +
-    geom_text(data = blank, aes(x = 0, y = (n + 1) / 2), label = "Not tracked",
+    geom_rect(data = blank, aes(xmin = xmin, xmax = xmax, ymin = ymin,
+                                ymax = ymax), fill = "grey95") +
+    geom_text(data = blank, aes(x = x, y = y), label = "Not tracked",
               colour = "grey55", size = 3.3, fontface = "italic") +
     geom_ribbon(data = outline("scrolled"),
                 aes(y = y, xmin = -half, xmax = half),
@@ -195,7 +199,7 @@ seen_funnels <- function(seen, prints) {
     geom_label(data = points, aes(x = 0, y = y, label = percent(share, 1)),
                size = 3, linewidth = 0, fill = "white", colour = palette$ink,
                label.padding = unit(0.12, "lines")) +
-    geom_text(data = printed, aes(x = 0.48, y = 0.67, label = label),
+    geom_text(data = printed, aes(x = x, y = y, label = label),
               hjust = 1, vjust = 0, size = 3, colour = "grey35") +
     scale_fill_manual(values = c(`TRUE` = palette$accent,
                                  `FALSE` = palette$ink), guide = "none") +
