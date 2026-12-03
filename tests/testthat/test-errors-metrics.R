@@ -375,3 +375,212 @@ test_that("the charts start at the first whole week of data, up to a limit", {
   long <- env$chart_span(errors_week, errors_thresholds, as.Date("2025-01-01"))
   expect_length(long, errors_thresholds$chart_weeks)
 })
+
+# Lookup ----------------------------------------------------------------------
+
+lookup_catalogue <- list(
+  "6" = list(
+    shows = list(list(
+      en = "Invalid password.", fr = "Mot de passe invalide.",
+      where = list("signin", "signup"),
+      defined_in = list(list(
+        repo = "gc-signin-ibm-configuration", file = "Flows/gcs_flows_api.json",
+        url = paste0("https://github.com/cds-snc/gc-signin-ibm-configuration/",
+                     "blob/main/Flows/gcs_flows_api.json")
+      ))
+    )),
+    cause = "The password is the example one.",
+    aliases = list(api = list("006")),
+    updated = "2026-12-03",
+    observed = list(forms = list("signin"), first_seen = "2026-07-10",
+                    last_seen = "2026-12-01")
+  ),
+  CSIAQ0287E = list(
+    shows = list(list(
+      en = "Something went wrong", fr = NULL,
+      defined_in = list(list(repo = "repo", file = "labels.properties"))
+    )),
+    ibm_url = "https://www.ibm.com/docs/en/security-verify?topic=messages-aq"
+  ),
+  STUB = list(observed = list(forms = list("signin"), first_seen = "2026-11-01",
+                              last_seen = "2026-11-02")),
+  OLD_NAME = list(
+    renamed_to = "6",
+    shows = list(list(en = "Invalid password.", fr = "Mot de passe invalide."))
+  )
+)
+
+lookup_html <- function(code) {
+  as.character(env$lookup_detail(lookup_catalogue[[code]]))
+}
+
+test_that("the lookup has one row per catalogue code, in catalogue order", {
+  rows <- env$lookup_rows(lookup_catalogue)
+  expect_identical(rows$code, names(lookup_catalogue))
+})
+
+test_that("a lookup row holds the English, cause and last seen date", {
+  row <- env$lookup_rows(lookup_catalogue)[1, ]
+  expect_identical(row$message, "Invalid password.")
+  expect_identical(row$cause, "The password is the example one.")
+  expect_identical(row$last_seen, "2026-12-01")
+})
+
+test_that("a lookup row holds French and aliases for the search box", {
+  row <- env$lookup_rows(lookup_catalogue)[1, ]
+  expect_identical(row$french, "Mot de passe invalide.")
+  expect_identical(row$aliases, "006")
+})
+
+test_that("a lookup row lists several messages one a line, each once", {
+  catalogue <- list(X = list(shows = list(
+    list(en = "One.", fr = "Un."), list(en = "Two.", fr = "Deux."),
+    list(en = "One.", fr = "Une.")
+  )))
+  row <- env$lookup_rows(catalogue)
+  expect_identical(row$message, "One.\nTwo.")
+  expect_identical(row$french, "Un.\nDeux.\nUne.")
+})
+
+test_that("a stub's lookup row has no message, cause or aliases", {
+  row <- env$lookup_rows(lookup_catalogue)[3, ]
+  expect_true(is.na(row$message))
+  expect_true(is.na(row$cause))
+  expect_true(is.na(row$aliases))
+})
+
+test_that("a lookup row with no French leaves the French empty", {
+  expect_true(is.na(env$lookup_rows(lookup_catalogue)$french[2]))
+})
+
+test_that("a renamed code's lookup row holds its new code for the search box", {
+  expect_identical(env$lookup_rows(lookup_catalogue)$renamed_to[4], "6")
+})
+
+test_that("an empty catalogue gives an empty lookup", {
+  rows <- env$lookup_rows(stats::setNames(list(), character()))
+  expect_identical(nrow(rows), 0L)
+})
+
+test_that("no catalogue gives no lookup rows", {
+  expect_null(env$lookup_rows(NULL))
+})
+
+test_that("the details show both languages", {
+  html <- lookup_html("6")
+  expect_match(html, "Invalid password.", fixed = TRUE)
+  expect_match(html, "Mot de passe invalide.", fixed = TRUE)
+})
+
+test_that("one message has no forms line of its own, only the code's", {
+  html <- lookup_html("6")
+  expect_no_match(html, "Shows on", fixed = TRUE)
+  expect_match(html, "<strong>Seen on forms: </strong>\\s*signin\\s*</p>")
+})
+
+test_that("several messages each show the forms they appear on", {
+  catalogue <- list(X = list(shows = list(
+    list(en = "One.", fr = "Un.", where = list("signin")),
+    list(en = "Two.", fr = "Deux.", where = list("signup", "passwordrecovery"))
+  )))
+  html <- as.character(env$lookup_detail(catalogue$X))
+  expect_match(html, "<strong>Shows on: </strong>\\s*signin\\s*</p>")
+  expect_match(html, "<strong>Shows on: </strong>\\s*signup, passwordrecovery\\s*</p>")
+})
+
+test_that("a message among several with no recorded forms has no forms line", {
+  catalogue <- list(X = list(shows = list(
+    list(en = "One.", fr = "Un.", where = list("signin")),
+    list(en = "Two.", fr = "Deux.")
+  )))
+  html <- as.character(env$lookup_detail(catalogue$X))
+  expect_identical(lengths(regmatches(html, gregexpr("Shows on", html))), 1L)
+})
+
+test_that("the details list each source file as repo and file", {
+  expect_match(lookup_html("6"),
+               "<code>gc-signin-ibm-configuration: Flows/gcs_flows_api.json</code>",
+               fixed = TRUE)
+})
+
+test_that("each source file links to GitHub in a new tab", {
+  html <- lookup_html("6")
+  url <- paste0("https://github.com/cds-snc/gc-signin-ibm-configuration/",
+                "blob/main/Flows/gcs_flows_api.json")
+  expect_match(html, paste0('<a href="', url, '" target="_blank" rel="noopener">'),
+               fixed = TRUE)
+})
+
+test_that("a source file without a url is listed without a link", {
+  html <- lookup_html("CSIAQ0287E")
+  expect_match(html, "<li>\\s*<code>repo: labels.properties</code>\\s*</li>")
+})
+
+test_that("a message with no source files has no Defined in", {
+  expect_no_match(lookup_html("OLD_NAME"), "Defined in", fixed = TRUE)
+})
+
+test_that("the details say when French is missing", {
+  expect_match(lookup_html("CSIAQ0287E"), "(No French on record yet)", fixed = TRUE)
+})
+
+test_that("the details leave out aliases and the updated date", {
+  html <- lookup_html("6")
+  expect_no_match(html, "006", fixed = TRUE)
+  expect_no_match(html, "2026-12-03", fixed = TRUE)
+})
+
+test_that("the details show first and last seen on one line", {
+  expect_match(lookup_html("6"),
+               "<strong>Seen: </strong>\\s*2026-07-10 to 2026-12-01\\s*</p>")
+})
+
+test_that("the details say when GA has never seen the code", {
+  html <- lookup_html("CSIAQ0287E")
+  expect_match(html, "<strong>Seen: </strong>\\s*Not seen in Google Analytics")
+  expect_no_match(html, "Seen on forms", fixed = TRUE)
+})
+
+test_that("the details leave out the forms line when no forms are recorded", {
+  catalogue <- list(X = list(observed = list(first_seen = "2026-11-01",
+                                             last_seen = "2026-11-02")))
+  html <- as.character(env$lookup_detail(catalogue$X))
+  expect_match(html, "2026-11-01 to 2026-11-02", fixed = TRUE)
+  expect_no_match(html, "Seen on forms", fixed = TRUE)
+})
+
+test_that("the details link to IBM's reference in a new tab", {
+  html <- lookup_html("CSIAQ0287E")
+  url <- "https://www.ibm.com/docs/en/security-verify?topic=messages-aq"
+  expect_match(html, paste0('href="', url, '"'), fixed = TRUE)
+  expect_match(html, 'rel="noopener"', fixed = TRUE)
+})
+
+test_that("the details have no IBM link without an ibm_url", {
+  expect_no_match(lookup_html("6"), "IBM Verify", fixed = TRUE)
+})
+
+test_that("a stub's details say it has no text and no cause", {
+  html <- lookup_html("STUB")
+  expect_match(html, "(No text on record yet)", fixed = TRUE)
+  expect_match(html, "(No cause on record yet)", fixed = TRUE)
+})
+
+test_that("a renamed code's details lead with its new code", {
+  expect_match(
+    lookup_html("OLD_NAME"),
+    "^<div class=\"lookup-detail\">\\s*<p>\\s*<strong>Renamed to: </strong>\\s*6"
+  )
+})
+
+test_that("catalogue text is escaped in the details", {
+  catalogue <- list(X = list(shows = list(list(en = "<b>Bold</b> & co", fr = NULL))))
+  html <- as.character(env$lookup_detail(catalogue$X))
+  expect_match(html, "&lt;b&gt;Bold&lt;/b&gt; &amp; co", fixed = TRUE)
+})
+
+test_that("the lookup table is a searchable widget with one row per code", {
+  table <- env$lookup_table(lookup_catalogue)
+  expect_s3_class(table, "reactable")
+  expect_true(table$x$tag$attribs$searchable)
+})

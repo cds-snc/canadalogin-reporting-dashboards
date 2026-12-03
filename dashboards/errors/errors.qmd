@@ -75,9 +75,11 @@ from <- min(weeks_needed(week, thresholds),
 errors <- dplyr::filter(error_rows(con, from), day <= week$end)
 sessions <- dplyr::filter(session_days(con, from), day <= week$end)
 
-# One tooltip per code, from the built error catalogue in the publishing repo;
-# with no catalogue, codes have no tooltip.
-messages <- code_messages(private_data("error-catalog.yml", read = yaml::read_yaml))
+# The built error catalogue in the publishing repo: one tooltip per code, and
+# the Error Lookup page. With no catalogue, codes have no tooltip and the page
+# says so.
+catalogue <- private_data("error-catalog.yml", read = yaml::read_yaml)
+messages <- code_messages(catalogue)
 
 # $primary in _theme.scss; ggplot and gt cannot read the scss.
 accent <- "#952535"
@@ -455,6 +457,30 @@ first, then every other code with at least `r thresholds$list_min_events`
 errors this week, most first. Codes are IBM Verify or CanadaLogin
 identifiers, shown as Google Analytics records them. Hover over a code to see
 its message.
+:::
+
+:::
+
+# Error Lookup
+
+## Row
+
+::: {.card title="Look up an error code or message"}
+
+```{r lookup-table}
+if (is.null(catalogue)) {
+  cat("The error catalogue was not found when this page was built.")
+} else {
+  lookup_table(catalogue)
+}
+```
+
+::: {.figure-note}
+Every code in the CanadaLogin error catalogue. Search by code or by any part
+of a message, in English or French; an API id matches with or without its
+leading zeros. Select a row to see its messages in both languages, the forms
+they show on, where the apps' source defines them, and when Google Analytics
+last saw the code.
 :::
 
 :::

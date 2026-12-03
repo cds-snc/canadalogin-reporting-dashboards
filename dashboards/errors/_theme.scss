@@ -54,3 +54,27 @@ $navbar-hl: #FFFFFF;
   flex: 0 0 56px;
 }
 
+// The Error Lookup page's expanded row: each message a block, then the rest.
+.lookup-detail {
+  padding: 0.5rem 1rem;
+}
+
+.lookup-detail p {
+  margin-bottom: 0.25rem;
+}
+
+.lookup-message {
+  border-left: 3px solid $primary;
+  margin-bottom: 0.75rem;
+  padding-left: 0.75rem;
+}
+
+.lookup-detail ul {
+  margin-bottom: 0.25rem;
+}
+
+// Source paths are long and have few spaces; let them wrap anywhere.
+.lookup-detail code {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

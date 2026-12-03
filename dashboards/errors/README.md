@@ -26,6 +26,14 @@ are read at render time from the error catalogue in the publishing repo
 code the catalogue lacks says it has no message. Without the catalogue, codes
 have no tooltip.
 
+A last page, **Error Lookup**, is a searchable reactable of every code in the
+catalogue, whether or not GA has seen it. The search box matches codes,
+aliases (so `006` finds code `6`) and message text in English or French. A row
+expands to show each message in both languages with the source files that hold
+it (linked to GitHub), the cause, when and on which forms GA saw the code, and a
+link to IBM's message reference. A code with several messages also shows the
+forms each appears on. Without the catalogue, the page says so.
+
 A feature or code is flagged when its rate this week is at least twice the
 median of the four weeks before, on at least 50 errors. A code with no errors
 in those four weeks is new, or returning if it had some before them. Each row
