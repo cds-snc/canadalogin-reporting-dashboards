@@ -61,6 +61,91 @@ writeLines(sprintf(
     }, 1000);
   })();
 
+  // Reading events, each sent once per page view, ported from the Signal Check
+  // tag. A dashboard page is a section_view, its id the "section"; a tab in a
+  // card is a tab_view, its label the "panel". Either counts as seen once half
+  // of it (or half the screen) stays in view for 2 seconds; hidden pages and
+  // tabs are never in view. No parameter beyond section and panel, so no new
+  // custom dimension in GA admin.
+  (function () {
+    var sent = {};
+    function once(key, name, params) {
+      if (sent[key]) return;
+      sent[key] = true;
+      gtag("event", name, params);
+    }
+    function pageOf(el) {
+      var page = el.closest(".dashboard-page");
+      return page ? page.id : "none";
+    }
+    function tabLabel(pane) {
+      var links = pane.closest(".card").querySelectorAll(".nav-link");
+      for (var j = 0; j < links.length; j++) {
+        if (links[j].getAttribute("href") === "#" + pane.id) {
+          return links[j].getAttribute("data-value") || links[j].textContent.trim();
+        }
+      }
+      return pane.id;
+    }
+
+    var items = [];
+    document.querySelectorAll(".dashboard-page[id]").forEach(function (el) {
+      items.push({ el: el, key: "page:" + el.id, name: "section_view",
+                   params: { "section": el.id } });
+    });
+    document.querySelectorAll(".card.tabset .tab-pane[id]").forEach(function (el) {
+      items.push({ el: el, key: "tab:" + el.id, name: "tab_view",
+                   params: { "section": pageOf(el), "panel": tabLabel(el) } });
+    });
+
+    if ("IntersectionObserver" in window && "Map" in window) {
+      var byEl = new Map(), inView = {}, timers = {};
+      var arm = function (it) {
+        if (sent[it.key] || timers[it.key] || document.hidden) return;
+        timers[it.key] = setTimeout(function () {
+          delete timers[it.key];
+          once(it.key, it.name, it.params);
+        }, 2000);
+      };
+      var disarm = function (it) {
+        clearTimeout(timers[it.key]);
+        delete timers[it.key];
+      };
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          var it = byEl.get(e.target);
+          var needed = Math.min(e.boundingClientRect.height, window.innerHeight) / 2;
+          inView[it.key] = e.isIntersecting && e.intersectionRect.height >= needed;
+          if (inView[it.key]) arm(it); else disarm(it);
+        });
+      }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] });
+      items.forEach(function (it) {
+        byEl.set(it.el, it);
+        observer.observe(it.el);
+      });
+      document.addEventListener("visibilitychange", function () {
+        items.forEach(function (it) {
+          if (document.hidden) disarm(it); else if (inView[it.key]) arm(it);
+        });
+      });
+    }
+
+    // toggle does not bubble, so listen in the capture phase.
+    document.addEventListener("toggle", function (e) {
+      var d = e.target;
+      if (d.tagName !== "DETAILS" || !d.open) return;
+      var summary = d.querySelector("summary");
+      var panel = summary ? summary.textContent.trim() : "details";
+      var section = pageOf(d);
+      once("open:" + section + ":" + panel, "details_open",
+           { "section": section, "panel": panel });
+    }, true);
+
+    window.addEventListener("beforeprint", function () {
+      once("print", "print", {});
+    });
+  })();
+
   (function () {
     var s = document.createElement("script");
     s.async = true;
