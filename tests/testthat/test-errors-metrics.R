@@ -180,24 +180,27 @@ test_that("small shares read as under one per cent", {
 # Messages --------------------------------------------------------------------
 
 errors_catalogue <- list(
-  "CLS-0001" = list(
-    en = "Invalid password.", fr = "Mot de passe invalide.",
-    aliases = list(api = list("006"), gcs = list("GCSP-0002"))
+  "6" = list(
+    shows = list(list(en = "Invalid password.", fr = "Mot de passe invalide.")),
+    cause = "The password is the example one.",
+    aliases = list(api = list("006"))
   ),
-  "CLS-0002" = list(
-    en = "Server error.", fr = "Erreur de serveur.",
-    aliases = list(api = list("000", "010"))
+  CSIBN0021E = list(
+    shows = list(
+      list(en = "Code is invalid.", fr = "Code invalide.", where = list("signin")),
+      list(en = "Invalid code. 3 left.", fr = NULL,
+           where = list("mfa_phone_number", "contact_phone_number_update"))
+    ),
+    cause = "The code does not match."
   ),
-  "CLM-0001" = list(
-    en = "Invalid code.", fr = "Code invalide.",
-    aliases = list(ibm = list("CSIBN0021E"), webapp = list("otp_invalid"))
-  ),
-  # The same code under a second entry.
-  "CLM-0002" = list(
-    en = "Code is invalid.", fr = "Le code est invalide.",
-    aliases = list(webapp = list("otp_invalid"))
-  ),
-  "CLP-0001" = list(en = "No aliases yet.", fr = "Aucun alias.")
+  NO_CAUSE = list(shows = list(list(en = "Something went wrong.", fr = NULL))),
+  CAUSE_ONLY = list(cause = "A known cause."),
+  STUB = list(observed = list(forms = list("signin"), last_seen = "2026-11")),
+  OLD_NAME = list(
+    renamed_to = "6",
+    shows = list(list(en = "Invalid password.", fr = "Mot de passe invalide.")),
+    cause = "The password is the example one."
+  )
 )
 
 message_of <- function(code) {
@@ -205,38 +208,74 @@ message_of <- function(code) {
   messages$message[messages$error_code == code]
 }
 
-test_that("a code's message is its entry's English text, without the id", {
-  expect_identical(message_of("GCSP-0002"), "Invalid password.")
+test_that("every key of the built catalogue gets a message", {
+  codes <- env$code_messages(errors_catalogue)$error_code
+  expect_setequal(codes, names(errors_catalogue))
 })
 
-test_that("every alias of an entry gets its message", {
-  expect_identical(message_of("10"), "Server error.")
-  expect_identical(message_of("CSIBN0021E"), "Invalid code.")
+test_that("one text shows on one line, then the cause", {
+  expect_identical(
+    message_of("6"),
+    'Shows: "Invalid password."\nCause: The password is the example one.'
+  )
 })
 
-test_that("API ids match GA's form, without leading zeros", {
-  expect_identical(message_of("6"), "Invalid password.")
-  expect_identical(message_of("0"), "Server error.")
+test_that("several messages are listed one a line, without their forms", {
+  expect_identical(message_of("CSIBN0021E"), paste(
+    "Shows (2 messages):",
+    '- "Code is invalid."',
+    '- "Invalid code. 3 left."',
+    "Cause: The code does not match.",
+    sep = "\n"
+  ))
+})
+
+test_that("one English repeated with different French per form is listed once", {
+  catalogue <- list(X = list(
+    shows = list(
+      list(en = "Cancelled.", fr = "Annulée.", where = list("signin")),
+      list(en = "Cancelled.", fr = "Annulé.", where = list("passwordrecovery"))
+    ),
+    cause = "The user cancelled."
+  ))
+  expect_identical(
+    env$code_messages(catalogue)$message,
+    'Shows: "Cancelled."\nCause: The user cancelled.'
+  )
+})
+
+test_that("a YAML 1.1 built file keeps words like No and off as text", {
+  path <- withr::local_tempfile(fileext = ".yml")
+  writeLines(c(
+    "# Source commit: abc1234", "", "%YAML 1.1", "---",
+    "'No':", "  shows:", "  - en: 'Yes'", "    fr: null", "  cause: 'off'"
+  ), path)
+  messages <- env$code_messages(yaml::read_yaml(path))
+  expect_identical(messages$error_code, "No")
+  expect_identical(messages$message, 'Shows: "Yes"\nCause: off')
+})
+
+test_that("a missing cause says so", {
+  expect_match(message_of("NO_CAUSE"), "Cause: (No cause on record yet)", fixed = TRUE)
+})
+
+test_that("a missing text says so", {
+  expect_match(message_of("CAUSE_ONLY"), "Shows: (No text on record yet)", fixed = TRUE)
+})
+
+test_that("a stub says it has neither text nor cause", {
+  expect_identical(message_of("STUB"), "(No text or cause on record yet)")
+})
+
+test_that("a renamed code leads with its new name, then the new code's text", {
+  expect_identical(message_of("OLD_NAME"), paste(
+    "Renamed to 6.", 'Shows: "Invalid password."',
+    "Cause: The password is the example one.", sep = "\n"
+  ))
+})
+
+test_that("API ids match GA's form; the zero-padded alias does not", {
   expect_identical(message_of("006"), character())
-})
-
-test_that("only API ids lose leading zeros", {
-  catalogue <- list("CLS-0001" = list(en = "A.", aliases = list(gcs = list("007"))))
-  expect_identical(env$code_messages(catalogue)$error_code, "007")
-})
-
-test_that("a code under two entries takes the first", {
-  expect_identical(message_of("otp_invalid"), "Invalid code.")
-})
-
-test_that("an entry with no aliases adds no codes", {
-  messages <- env$code_messages(errors_catalogue)
-  expect_false("No aliases yet." %in% messages$message)
-})
-
-test_that("an unquoted API id read as a number still matches", {
-  catalogue <- list("CLS-0001" = list(en = "A.", aliases = list(api = list(6L))))
-  expect_identical(env$code_messages(catalogue)$error_code, "6")
 })
 
 test_that("an empty catalogue gives no messages, but is still a catalogue", {
@@ -245,23 +284,25 @@ test_that("an empty catalogue gives no messages, but is still a catalogue", {
   expect_identical(names(messages), c("error_code", "message"))
 })
 
-test_that("an IBM code the catalogue lacks shows IBM Verify's text, marked", {
-  ibm <- list(CSIAQ0287E = "Idle for too long.", CSIBN0021E = "IBM's own words.")
-  messages <- env$code_messages(errors_catalogue, ibm = ibm)
-  expect_identical(messages$message[messages$error_code == "CSIAQ0287E"],
-                   "(IBM Verify) Idle for too long.")
-  # The catalogue's text, what users see, wins.
-  expect_identical(messages$message[messages$error_code == "CSIBN0021E"],
-                   "Invalid code.")
-})
-
-test_that("no IBM text leaves the catalogue's messages as they are", {
-  expect_identical(env$code_messages(errors_catalogue, ibm = NULL),
-                   env$code_messages(errors_catalogue))
-})
-
 test_that("no catalogue means no messages, not an error", {
   expect_null(env$code_messages(NULL))
+})
+
+test_that("the built file as yaml reads it gives the same messages", {
+  path <- withr::local_tempfile(fileext = ".yml")
+  writeLines(c(
+    "# Source commit: abc1234",
+    "'6':",
+    "  shows:",
+    "  - en: Invalid password.",
+    "    fr: null",
+    "  observed:",
+    "    last_seen: 2026-12",
+    "  updated: '2026-12-03'"
+  ), path)
+  messages <- env$code_messages(yaml::read_yaml(path))
+  expect_identical(messages$error_code, "6")
+  expect_match(messages$message, 'Shows: "Invalid password."', fixed = TRUE)
 })
 
 test_that("a code with a message gets an escaped tooltip", {
@@ -333,4 +374,213 @@ test_that("the charts start at the first whole week of data, up to a limit", {
   # Plenty of data: capped at chart_weeks.
   long <- env$chart_span(errors_week, errors_thresholds, as.Date("2025-01-01"))
   expect_length(long, errors_thresholds$chart_weeks)
+})
+
+# Lookup ----------------------------------------------------------------------
+
+lookup_catalogue <- list(
+  "6" = list(
+    shows = list(list(
+      en = "Invalid password.", fr = "Mot de passe invalide.",
+      where = list("signin", "signup"),
+      defined_in = list(list(
+        repo = "gc-signin-ibm-configuration", file = "Flows/gcs_flows_api.json",
+        url = paste0("https://github.com/cds-snc/gc-signin-ibm-configuration/",
+                     "blob/main/Flows/gcs_flows_api.json")
+      ))
+    )),
+    cause = "The password is the example one.",
+    aliases = list(api = list("006")),
+    updated = "2026-12-03",
+    observed = list(forms = list("signin"), first_seen = "2026-07-10",
+                    last_seen = "2026-12-01")
+  ),
+  CSIAQ0287E = list(
+    shows = list(list(
+      en = "Something went wrong", fr = NULL,
+      defined_in = list(list(repo = "repo", file = "labels.properties"))
+    )),
+    ibm_url = "https://www.ibm.com/docs/en/security-verify?topic=messages-aq"
+  ),
+  STUB = list(observed = list(forms = list("signin"), first_seen = "2026-11-01",
+                              last_seen = "2026-11-02")),
+  OLD_NAME = list(
+    renamed_to = "6",
+    shows = list(list(en = "Invalid password.", fr = "Mot de passe invalide."))
+  )
+)
+
+lookup_html <- function(code) {
+  as.character(env$lookup_detail(lookup_catalogue[[code]]))
+}
+
+test_that("the lookup has one row per catalogue code, in catalogue order", {
+  rows <- env$lookup_rows(lookup_catalogue)
+  expect_identical(rows$code, names(lookup_catalogue))
+})
+
+test_that("a lookup row holds the English, cause and last seen date", {
+  row <- env$lookup_rows(lookup_catalogue)[1, ]
+  expect_identical(row$message, "Invalid password.")
+  expect_identical(row$cause, "The password is the example one.")
+  expect_identical(row$last_seen, "2026-12-01")
+})
+
+test_that("a lookup row holds French and aliases for the search box", {
+  row <- env$lookup_rows(lookup_catalogue)[1, ]
+  expect_identical(row$french, "Mot de passe invalide.")
+  expect_identical(row$aliases, "006")
+})
+
+test_that("a lookup row lists several messages one a line, each once", {
+  catalogue <- list(X = list(shows = list(
+    list(en = "One.", fr = "Un."), list(en = "Two.", fr = "Deux."),
+    list(en = "One.", fr = "Une.")
+  )))
+  row <- env$lookup_rows(catalogue)
+  expect_identical(row$message, "One.\nTwo.")
+  expect_identical(row$french, "Un.\nDeux.\nUne.")
+})
+
+test_that("a stub's lookup row has no message, cause or aliases", {
+  row <- env$lookup_rows(lookup_catalogue)[3, ]
+  expect_true(is.na(row$message))
+  expect_true(is.na(row$cause))
+  expect_true(is.na(row$aliases))
+})
+
+test_that("a lookup row with no French leaves the French empty", {
+  expect_true(is.na(env$lookup_rows(lookup_catalogue)$french[2]))
+})
+
+test_that("a renamed code's lookup row holds its new code for the search box", {
+  expect_identical(env$lookup_rows(lookup_catalogue)$renamed_to[4], "6")
+})
+
+test_that("an empty catalogue gives an empty lookup", {
+  rows <- env$lookup_rows(stats::setNames(list(), character()))
+  expect_identical(nrow(rows), 0L)
+})
+
+test_that("no catalogue gives no lookup rows", {
+  expect_null(env$lookup_rows(NULL))
+})
+
+test_that("the details show both languages", {
+  html <- lookup_html("6")
+  expect_match(html, "Invalid password.", fixed = TRUE)
+  expect_match(html, "Mot de passe invalide.", fixed = TRUE)
+})
+
+test_that("one message has no forms line of its own, only the code's", {
+  html <- lookup_html("6")
+  expect_no_match(html, "Shows on", fixed = TRUE)
+  expect_match(html, "<strong>Seen on forms: </strong>\\s*signin\\s*</p>")
+})
+
+test_that("several messages each show the forms they appear on", {
+  catalogue <- list(X = list(shows = list(
+    list(en = "One.", fr = "Un.", where = list("signin")),
+    list(en = "Two.", fr = "Deux.", where = list("signup", "passwordrecovery"))
+  )))
+  html <- as.character(env$lookup_detail(catalogue$X))
+  expect_match(html, "<strong>Shows on: </strong>\\s*signin\\s*</p>")
+  expect_match(html, "<strong>Shows on: </strong>\\s*signup, passwordrecovery\\s*</p>")
+})
+
+test_that("a message among several with no recorded forms has no forms line", {
+  catalogue <- list(X = list(shows = list(
+    list(en = "One.", fr = "Un.", where = list("signin")),
+    list(en = "Two.", fr = "Deux.")
+  )))
+  html <- as.character(env$lookup_detail(catalogue$X))
+  expect_identical(lengths(regmatches(html, gregexpr("Shows on", html))), 1L)
+})
+
+test_that("the details list each source file as repo and file", {
+  expect_match(lookup_html("6"),
+               "<code>gc-signin-ibm-configuration: Flows/gcs_flows_api.json</code>",
+               fixed = TRUE)
+})
+
+test_that("each source file links to GitHub in a new tab", {
+  html <- lookup_html("6")
+  url <- paste0("https://github.com/cds-snc/gc-signin-ibm-configuration/",
+                "blob/main/Flows/gcs_flows_api.json")
+  expect_match(html, paste0('<a href="', url, '" target="_blank" rel="noopener">'),
+               fixed = TRUE)
+})
+
+test_that("a source file without a url is listed without a link", {
+  html <- lookup_html("CSIAQ0287E")
+  expect_match(html, "<li>\\s*<code>repo: labels.properties</code>\\s*</li>")
+})
+
+test_that("a message with no source files has no Defined in", {
+  expect_no_match(lookup_html("OLD_NAME"), "Defined in", fixed = TRUE)
+})
+
+test_that("the details say when French is missing", {
+  expect_match(lookup_html("CSIAQ0287E"), "(No French on record yet)", fixed = TRUE)
+})
+
+test_that("the details leave out aliases and the updated date", {
+  html <- lookup_html("6")
+  expect_no_match(html, "006", fixed = TRUE)
+  expect_no_match(html, "2026-12-03", fixed = TRUE)
+})
+
+test_that("the details show first and last seen on one line", {
+  expect_match(lookup_html("6"),
+               "<strong>Seen: </strong>\\s*2026-07-10 to 2026-12-01\\s*</p>")
+})
+
+test_that("the details say when GA has never seen the code", {
+  html <- lookup_html("CSIAQ0287E")
+  expect_match(html, "<strong>Seen: </strong>\\s*Not seen in Google Analytics")
+  expect_no_match(html, "Seen on forms", fixed = TRUE)
+})
+
+test_that("the details leave out the forms line when no forms are recorded", {
+  catalogue <- list(X = list(observed = list(first_seen = "2026-11-01",
+                                             last_seen = "2026-11-02")))
+  html <- as.character(env$lookup_detail(catalogue$X))
+  expect_match(html, "2026-11-01 to 2026-11-02", fixed = TRUE)
+  expect_no_match(html, "Seen on forms", fixed = TRUE)
+})
+
+test_that("the details link to IBM's reference in a new tab", {
+  html <- lookup_html("CSIAQ0287E")
+  url <- "https://www.ibm.com/docs/en/security-verify?topic=messages-aq"
+  expect_match(html, paste0('href="', url, '"'), fixed = TRUE)
+  expect_match(html, 'rel="noopener"', fixed = TRUE)
+})
+
+test_that("the details have no IBM link without an ibm_url", {
+  expect_no_match(lookup_html("6"), "IBM Verify", fixed = TRUE)
+})
+
+test_that("a stub's details say it has no text and no cause", {
+  html <- lookup_html("STUB")
+  expect_match(html, "(No text on record yet)", fixed = TRUE)
+  expect_match(html, "(No cause on record yet)", fixed = TRUE)
+})
+
+test_that("a renamed code's details lead with its new code", {
+  expect_match(
+    lookup_html("OLD_NAME"),
+    "^<div class=\"lookup-detail\">\\s*<p>\\s*<strong>Renamed to: </strong>\\s*6"
+  )
+})
+
+test_that("catalogue text is escaped in the details", {
+  catalogue <- list(X = list(shows = list(list(en = "<b>Bold</b> & co", fr = NULL))))
+  html <- as.character(env$lookup_detail(catalogue$X))
+  expect_match(html, "&lt;b&gt;Bold&lt;/b&gt; &amp; co", fixed = TRUE)
+})
+
+test_that("the lookup table is a searchable widget with one row per code", {
+  table <- env$lookup_table(lookup_catalogue)
+  expect_s3_class(table, "reactable")
+  expect_true(table$x$tag$attribs$searchable)
 })

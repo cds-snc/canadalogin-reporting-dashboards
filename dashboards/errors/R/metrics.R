@@ -167,31 +167,44 @@ no_messages <- tibble::tibble(error_code = character(), message = character())
 # Bracketed so it is not read as the message itself.
 no_message <- "(No error message on record)"
 
-# One message per code from the error message catalogue, error-messages.yml:
-# each alias of an entry gets its English text, without the entry's id. GA does
-# not record an alias's namespace, so all namespaces match, and a code under two
-# entries takes the first. An IBM code the catalogue lacks falls back to IBM
-# Verify's own text from `ibm` (ibm-verify-messages.yml), marked as IBM's. NULL
+# Bracketed, like no_message, for the gaps inside an entry.
+no_entry_text <- "(No text or cause on record yet)"
+no_text <- "(No text on record yet)"
+no_cause <- "(No cause on record yet)"
+
+# The tooltip for one entry of the built catalogue: what the user saw, then
+# why. Several messages are listed one a line; an English message the
+# catalogue repeats with different French on other forms is listed once. A
+# renamed code leads with its new name.
+entry_message <- function(entry) {
+  shows <- entry$shows %||% list()
+  lines <- character()
+  if (!is.null(entry$renamed_to)) {
+    lines <- paste0("Renamed to ", entry$renamed_to, ".")
+  }
+  if (length(shows) == 0 && is.null(entry$cause)) {
+    return(paste(c(lines, no_entry_text), collapse = "\n"))
+  }
+  texts <- unique(purrr::map_chr(shows, \(item) paste0('"', item$en, '"')))
+  lines <- c(lines, switch(
+    as.character(min(length(texts), 2L)),
+    "0" = paste("Shows:", no_text),
+    "1" = paste("Shows:", texts),
+    "2" = c(paste0("Shows (", length(texts), " messages):"), paste("-", texts))
+  ))
+  c(lines, paste("Cause:", entry$cause %||% no_cause)) |> paste(collapse = "\n")
+}
+
+# One tooltip per code from the built error catalogue, error-catalog.yml,
+# keyed by GA's error_code; rename pointers arrive already resolved. NULL
 # without a catalogue, which is not the same as an empty one.
-code_messages <- function(catalogue, ibm = NULL) {
+code_messages <- function(catalogue) {
   if (is.null(catalogue)) return(NULL)
-  ibm_rows <- tibble::tibble(
-    error_code = names(ibm) %||% character(),
-    message = as.character(unlist(ibm, use.names = FALSE)) %||% character()
-  ) |>
-    dplyr::mutate(message = paste("(IBM Verify)", message))
-  rows <- purrr::map(catalogue, \(entry) {
-    codes <- purrr::imap(entry$aliases %||% list(), \(codes, namespace) {
-      codes <- as.character(unlist(codes))
-      # GA drops leading zeros from API ids: 006 arrives as 6, 000 as 0.
-      if (namespace == "api") sub("^0+(?=\\d)", "", codes, perl = TRUE) else codes
-    })
-    tibble::tibble(error_code = unlist(codes, use.names = FALSE) %||% character(),
-                   message = entry$en)
-  })
-  # Unnamed: bind_rows() reads a named list as columns, not as data frames.
-  dplyr::bind_rows(c(list(no_messages), unname(rows), list(ibm_rows))) |>
-    dplyr::distinct(error_code, .keep_all = TRUE)
+  if (length(catalogue) == 0) return(no_messages)
+  tibble::tibble(
+    error_code = names(catalogue),
+    message = purrr::map_chr(unname(catalogue), entry_message)
+  )
 }
 
 # HTML with a hover tooltip, or the HTML alone where `tip` is NA.
@@ -220,6 +233,147 @@ feature_html <- function(feature) {
     paste(forms, collapse = "\n")
   })
   tip_html(htmltools::htmlEscape(feature), tip)
+}
+
+# Lookup ---------------------------------------------------------------------
+
+no_french <- "(No French on record yet)"
+
+# A list field of the catalogue as one string, or NA when it is empty.
+joined <- function(values, sep = "\n") {
+  values <- unlist(values)
+  if (length(values) == 0) NA_character_ else paste(unique(values), collapse = sep)
+}
+
+# One row per code for lookup_table(). The table shows the code, its English,
+# its cause and when GA last saw it; the search box also matches the French,
+# the aliases and a rename's new code, held in hidden columns.
+lookup_rows <- function(catalogue) {
+  if (is.null(catalogue)) return(NULL)
+  shows <- purrr::map(unname(catalogue), \(entry) entry$shows %||% list())
+  text_of <- \(field) purrr::map_chr(shows, \(items) joined(purrr::map(items, field)))
+  tibble::tibble(
+    code = names(catalogue) %||% character(),
+    message = text_of("en"),
+    cause = purrr::map_chr(unname(catalogue), \(entry) entry$cause %||% NA_character_),
+    last_seen = purrr::map_chr(
+      unname(catalogue), \(entry) entry$observed$last_seen %||% NA_character_
+    ),
+    french = text_of("fr"),
+    aliases = purrr::map_chr(unname(catalogue), \(entry) joined(entry$aliases, " ")),
+    renamed_to = purrr::map_chr(
+      unname(catalogue), \(entry) entry$renamed_to %||% NA_character_
+    )
+  )
+}
+
+# A label and its value, for the expanded row.
+detail_line <- function(label, ...) {
+  htmltools::tags$p(htmltools::tags$strong(paste0(label, ": ")), ...)
+}
+
+# The source files holding a text, one a line as "repo: file" in code type,
+# each linked to the file on GitHub.
+source_list <- function(places) {
+  htmltools::tags$ul(lapply(places, \(place) {
+    label <- htmltools::tags$code(paste0(place$repo, ": ", place$file))
+    link <- if (is.null(place$url)) {
+      label
+    } else {
+      htmltools::tags$a(href = place$url, target = "_blank", rel = "noopener", label)
+    }
+    htmltools::tags$li(link)
+  }))
+}
+
+# One message of an entry: English, French, the source files that hold it,
+# and, with `forms`, the forms it shows on, which tell several messages apart.
+message_detail <- function(item, forms = FALSE) {
+  where <- joined(item$where, ", ")
+  htmltools::tags$div(
+    class = "lookup-message",
+    detail_line("English", item$en %||% no_text),
+    detail_line("French", item$fr %||% no_french),
+    if (forms && !is.na(where)) detail_line("Shows on", where),
+    if (length(item$defined_in) > 0) {
+      htmltools::tagList(detail_line("Defined in"), source_list(item$defined_in))
+    }
+  )
+}
+
+not_seen <- "Not seen in Google Analytics"
+
+# When GA saw the code, then the forms it saw it on, from the catalogue's
+# observed block.
+seen_lines <- function(observed) {
+  if (is.null(observed)) return(detail_line("Seen", not_seen))
+  forms <- joined(observed$forms, ", ")
+  htmltools::tagList(
+    detail_line("Seen", paste(observed$first_seen, "to", observed$last_seen)),
+    if (!is.na(forms)) detail_line("Seen on forms", forms)
+  )
+}
+
+# Everything the catalogue holds on one code, for its expanded row.
+lookup_detail <- function(entry) {
+  shows <- entry$shows %||% list()
+  htmltools::tags$div(
+    class = "lookup-detail",
+    if (!is.null(entry$renamed_to)) {
+      detail_line("Renamed to", entry$renamed_to)
+    },
+    if (length(shows) == 0) detail_line("Shows", no_text),
+    lapply(shows, message_detail, forms = length(shows) > 1),
+    detail_line("Cause", entry$cause %||% no_cause),
+    seen_lines(entry$observed),
+    if (!is.null(entry$ibm_url)) {
+      detail_line("IBM Verify", htmltools::tags$a(
+        href = entry$ibm_url, target = "_blank", rel = "noopener",
+        "message reference"
+      ))
+    }
+  )
+}
+
+# The Message and Cause columns' text size: long text, so smaller than the rest.
+small_text <- "0.875rem"
+
+# The searchable table of every catalogue code. A row expands to show all
+# the catalogue holds on that code.
+lookup_table <- function(catalogue) {
+  rows <- lookup_rows(catalogue)
+  hidden <- reactable::colDef(show = FALSE, searchable = TRUE)
+  reactable::reactable(
+    rows,
+    searchable = TRUE,
+    highlight = TRUE,
+    onClick = "expand",
+    defaultPageSize = 20,
+    theme = reactable::reactableTheme(searchInputStyle = list(width = "100%")),
+    language = reactable::reactableLang(
+      searchPlaceholder = "Search codes and messages",
+      searchLabel = "Search error codes and messages, English or French",
+      detailsExpandLabel = "Show details"
+    ),
+    columns = list(
+      code = reactable::colDef(name = "Code", minWidth = 130),
+      message = reactable::colDef(
+        name = "Message", minWidth = 280, na = no_text,
+        style = list(whiteSpace = "pre-line", fontSize = small_text)
+      ),
+      cause = reactable::colDef(
+        name = "Cause", minWidth = 240, na = no_cause,
+        style = list(fontSize = small_text)
+      ),
+      last_seen = reactable::colDef(
+        name = "Last seen", minWidth = 110, na = "Not seen"
+      ),
+      french = hidden,
+      aliases = hidden,
+      renamed_to = hidden
+    ),
+    details = function(index) lookup_detail(catalogue[[index]])
+  )
 }
 
 # Tables ---------------------------------------------------------------------
