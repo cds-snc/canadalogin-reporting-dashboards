@@ -168,9 +168,9 @@ no_messages <- tibble::tibble(error_code = character(), message = character())
 no_message <- "(No error message on record)"
 
 # Bracketed, like no_message, for the gaps inside an entry.
-no_entry_text <- "(No text or cause on record yet)"
-no_text <- "(No text on record yet)"
-no_cause <- "(No cause on record yet)"
+no_entry_text <- "(No text or cause on record)"
+no_text <- "(No text on record)"
+no_cause <- "(No cause on record)"
 
 # The tooltip for one entry of the built catalogue: what the user saw, then
 # why. Several messages are listed one a line; an English message the
@@ -245,9 +245,9 @@ joined <- function(values, sep = "\n") {
   if (length(values) == 0) NA_character_ else paste(unique(values), collapse = sep)
 }
 
-# One row per code for lookup_table(). The table shows the code, its English,
-# its cause and when GA last saw it; the search box also matches the French,
-# the aliases and a rename's new code, held in hidden columns.
+# One row per code for lookup_table(). The table shows the code, its English
+# and its cause; the search box also matches the French, the aliases and a
+# rename's new code, held in hidden columns.
 lookup_rows <- function(catalogue) {
   if (is.null(catalogue)) return(NULL)
   shows <- purrr::map(unname(catalogue), \(entry) entry$shows %||% list())
@@ -256,9 +256,6 @@ lookup_rows <- function(catalogue) {
     code = names(catalogue) %||% character(),
     message = text_of("en"),
     cause = purrr::map_chr(unname(catalogue), \(entry) entry$cause %||% NA_character_),
-    last_seen = purrr::map_chr(
-      unname(catalogue), \(entry) entry$observed$last_seen %||% NA_character_
-    ),
     french = text_of("fr"),
     aliases = purrr::map_chr(unname(catalogue), \(entry) joined(entry$aliases, " ")),
     renamed_to = purrr::map_chr(
@@ -303,13 +300,26 @@ message_detail <- function(item, forms = FALSE) {
 
 not_seen <- "Not seen in Google Analytics"
 
-# When GA saw the code, then the forms it saw it on, from the catalogue's
-# observed block.
-seen_lines <- function(observed) {
-  if (is.null(observed)) return(detail_line("Seen", not_seen))
+# The catalogue's lifecycle values, as the expanded row words them.
+lifecycle_labels <- c(
+  proposed = "Proposed (not live yet)",
+  active = "Active (seen in the last two months)",
+  inactive = "Inactive (not seen in over two months)",
+  unseen = "Unseen",
+  retired = "Retired (can no longer be thrown)"
+)
+
+# The code's lifecycle, when GA first saw it, the forms it saw it on, and,
+# for an inactive code only, when GA last saw it: the catalogue records
+# last_seen only once a code goes inactive.
+seen_lines <- function(entry) {
+  observed <- entry$observed
+  lifecycle <- lifecycle_labels[entry$lifecycle %||% ""]
   forms <- joined(observed$forms, ", ")
   htmltools::tagList(
-    detail_line("Seen", paste(observed$first_seen, "to", observed$last_seen)),
+    if (!is.na(lifecycle)) detail_line("Lifecycle", unname(lifecycle)),
+    detail_line("First seen", observed$first_seen %||% not_seen),
+    if (!is.null(observed$last_seen)) detail_line("Last seen", observed$last_seen),
     if (!is.na(forms)) detail_line("Seen on forms", forms)
   )
 }
@@ -325,7 +335,7 @@ lookup_detail <- function(entry) {
     if (length(shows) == 0) detail_line("Shows", no_text),
     lapply(shows, message_detail, forms = length(shows) > 1),
     detail_line("Cause", entry$cause %||% no_cause),
-    seen_lines(entry$observed),
+    seen_lines(entry),
     if (!is.null(entry$ibm_url)) {
       detail_line("IBM Verify", htmltools::tags$a(
         href = entry$ibm_url, target = "_blank", rel = "noopener",
@@ -364,9 +374,6 @@ lookup_table <- function(catalogue) {
       cause = reactable::colDef(
         name = "Cause", minWidth = 240, na = no_cause,
         style = list(fontSize = small_text)
-      ),
-      last_seen = reactable::colDef(
-        name = "Last seen", minWidth = 110, na = "Not seen"
       ),
       french = hidden,
       aliases = hidden,

@@ -479,8 +479,9 @@ if (is.null(catalogue)) {
 Every code in the CanadaLogin error catalogue. Search by code or by any part
 of a message, in English or French; an API id matches with or without its
 leading zeros. Select a row to see its messages in both languages, the forms
-they show on, where the apps' source defines them, and when Google Analytics
-last saw the code.
+they show on, where the apps' source defines them, the code's lifecycle, and
+when Google Analytics first saw it. A code Google Analytics has not seen in
+over two months is inactive, and shows when it was last seen.
 :::
 
 :::

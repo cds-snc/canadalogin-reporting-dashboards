@@ -30,8 +30,10 @@ A last page, **Error Lookup**, is a searchable reactable of every code in the
 catalogue, whether or not GA has seen it. The search box matches codes,
 aliases (so `006` finds code `6`) and message text in English or French. A row
 expands to show each message in both languages with the source files that hold
-it (linked to GitHub), the cause, when and on which forms GA saw the code, and a
-link to IBM's message reference. A code with several messages also shows the
+it (linked to GitHub), the cause, the code's lifecycle (active, inactive,
+unseen, proposed or retired), when GA first saw it and on which forms, and a
+link to IBM's message reference. The catalogue records when GA last saw a code
+only once it goes inactive, so only inactive codes show a last seen date. A code with several messages also shows the
 forms each appears on. Without the catalogue, the page says so.
 
 A feature or code is flagged when its rate this week is at least twice the

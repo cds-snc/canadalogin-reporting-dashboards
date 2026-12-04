@@ -256,15 +256,15 @@ test_that("a YAML 1.1 built file keeps words like No and off as text", {
 })
 
 test_that("a missing cause says so", {
-  expect_match(message_of("NO_CAUSE"), "Cause: (No cause on record yet)", fixed = TRUE)
+  expect_match(message_of("NO_CAUSE"), "Cause: (No cause on record)", fixed = TRUE)
 })
 
 test_that("a missing text says so", {
-  expect_match(message_of("CAUSE_ONLY"), "Shows: (No text on record yet)", fixed = TRUE)
+  expect_match(message_of("CAUSE_ONLY"), "Shows: (No text on record)", fixed = TRUE)
 })
 
 test_that("a stub says it has neither text nor cause", {
-  expect_identical(message_of("STUB"), "(No text or cause on record yet)")
+  expect_identical(message_of("STUB"), "(No text or cause on record)")
 })
 
 test_that("a renamed code leads with its new name, then the new code's text", {
@@ -392,18 +392,20 @@ lookup_catalogue <- list(
     cause = "The password is the example one.",
     aliases = list(api = list("006")),
     updated = "2026-12-03",
-    observed = list(forms = list("signin"), first_seen = "2026-07-10",
-                    last_seen = "2026-12-01")
+    lifecycle = "active",
+    observed = list(forms = list("signin"), first_seen = "2026-07-10")
   ),
   CSIAQ0287E = list(
     shows = list(list(
       en = "Something went wrong", fr = NULL,
       defined_in = list(list(repo = "repo", file = "labels.properties"))
     )),
+    lifecycle = "unseen",
     ibm_url = "https://www.ibm.com/docs/en/security-verify?topic=messages-aq"
   ),
-  STUB = list(observed = list(forms = list("signin"), first_seen = "2026-11-01",
-                              last_seen = "2026-11-02")),
+  STUB = list(lifecycle = "inactive",
+              observed = list(forms = list("signin"), first_seen = "2026-07-11",
+                              last_seen = "2026-09-02")),
   OLD_NAME = list(
     renamed_to = "6",
     shows = list(list(en = "Invalid password.", fr = "Mot de passe invalide."))
@@ -419,11 +421,11 @@ test_that("the lookup has one row per catalogue code, in catalogue order", {
   expect_identical(rows$code, names(lookup_catalogue))
 })
 
-test_that("a lookup row holds the English, cause and last seen date", {
+test_that("a lookup row holds the English and cause, and no last seen date", {
   row <- env$lookup_rows(lookup_catalogue)[1, ]
   expect_identical(row$message, "Invalid password.")
   expect_identical(row$cause, "The password is the example one.")
-  expect_identical(row$last_seen, "2026-12-01")
+  expect_false("last_seen" %in% names(row))
 })
 
 test_that("a lookup row holds French and aliases for the search box", {
@@ -530,22 +532,34 @@ test_that("the details leave out aliases and the updated date", {
   expect_no_match(html, "2026-12-03", fixed = TRUE)
 })
 
-test_that("the details show first and last seen on one line", {
-  expect_match(lookup_html("6"),
-               "<strong>Seen: </strong>\\s*2026-07-10 to 2026-12-01\\s*</p>")
+test_that("an active code's details show lifecycle and first seen, no last seen", {
+  html <- lookup_html("6")
+  expect_match(html, "Active (seen in the last two months)", fixed = TRUE)
+  expect_match(html, "<strong>First seen: </strong>\\s*2026-07-10\\s*</p>")
+  expect_no_match(html, "Last seen", fixed = TRUE)
+})
+
+test_that("an inactive code's details show when GA last saw it", {
+  html <- lookup_html("STUB")
+  expect_match(html, "<strong>Lifecycle: </strong>\\s*Inactive")
+  expect_match(html, "<strong>Last seen: </strong>\\s*2026-09-02\\s*</p>")
 })
 
 test_that("the details say when GA has never seen the code", {
   html <- lookup_html("CSIAQ0287E")
-  expect_match(html, "<strong>Seen: </strong>\\s*Not seen in Google Analytics")
+  expect_match(html, "<strong>Lifecycle: </strong>\\s*Unseen")
+  expect_match(html, "<strong>First seen: </strong>\\s*Not seen in Google Analytics")
   expect_no_match(html, "Seen on forms", fixed = TRUE)
 })
 
+test_that("a code with no lifecycle has no lifecycle line", {
+  expect_no_match(lookup_html("OLD_NAME"), "Lifecycle", fixed = TRUE)
+})
+
 test_that("the details leave out the forms line when no forms are recorded", {
-  catalogue <- list(X = list(observed = list(first_seen = "2026-11-01",
-                                             last_seen = "2026-11-02")))
+  catalogue <- list(X = list(observed = list(first_seen = "2026-11-01")))
   html <- as.character(env$lookup_detail(catalogue$X))
-  expect_match(html, "2026-11-01 to 2026-11-02", fixed = TRUE)
+  expect_match(html, "<strong>First seen: </strong>\\s*2026-11-01")
   expect_no_match(html, "Seen on forms", fixed = TRUE)
 })
 
@@ -562,8 +576,8 @@ test_that("the details have no IBM link without an ibm_url", {
 
 test_that("a stub's details say it has no text and no cause", {
   html <- lookup_html("STUB")
-  expect_match(html, "(No text on record yet)", fixed = TRUE)
-  expect_match(html, "(No cause on record yet)", fixed = TRUE)
+  expect_match(html, "(No text on record)", fixed = TRUE)
+  expect_match(html, "(No cause on record)", fixed = TRUE)
 })
 
 test_that("a renamed code's details lead with its new code", {
