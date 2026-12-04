@@ -10,7 +10,7 @@ test_that("every check keeps its slug", {
   result <- run_errors_preflight(errors_with_data())
   expect_identical(
     purrr::map_chr(result$checks, "slug"),
-    c("errors-complete", "sessions-complete", "no-blank-codes")
+    c("errors-complete", "sessions-complete", "no-blank-codes", "error-catalogue")
   )
 })
 
@@ -19,7 +19,7 @@ test_that("a failed check raises a warning naming it", {
   env <- errors_with_data(errors = errors)
   expect_warning(
     suppressMessages(env$run_preflight_safety_check(
-      NULL, errors_thresholds, today = errors_today
+      NULL, errors_thresholds, errors_catalogue_entries, today = errors_today
     )),
     "errors-complete"
   )
@@ -69,4 +69,18 @@ test_that("a blank code fails", {
   )
   result <- run_errors_preflight(errors_with_data(errors = errors))
   expect_identical(failed_slugs(result), "no-blank-codes")
+})
+
+# error-catalogue -------------------------------------------------------------
+
+test_that("a missing catalogue fails", {
+  result <- run_errors_preflight(errors_with_data(), catalogue = NULL)
+  expect_identical(failed_slugs(result), "error-catalogue")
+  expect_match(check_named(result, "error-catalogue")$details,
+               "data/error-catalog.yml", fixed = TRUE)
+})
+
+test_that("an empty catalogue fails", {
+  result <- run_errors_preflight(errors_with_data(), catalogue = list())
+  expect_identical(failed_slugs(result), "error-catalogue")
 })

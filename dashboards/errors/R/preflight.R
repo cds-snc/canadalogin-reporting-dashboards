@@ -1,9 +1,11 @@
 #' Preflight data-source validation over the weeks the page reads: prints a
 #' checklist and returns the result. A failed check raises a banner instead of
 #' stopping the render. Guards against quiet failures, such as a missing day
-#' reading as a calm one. Needs R/metrics.R and an open `con`.
+#' reading as a calm one. Needs R/metrics.R and an open `con`. `catalogue` is
+#' the error catalogue the page reads, so the check and the page share it.
 
-run_preflight_safety_check <- function(con, thresholds, today = toronto_today()) {
+run_preflight_safety_check <- function(con, thresholds, catalogue,
+                                       today = toronto_today()) {
 
   # Helpers --------------------------------------------------------------------
 
@@ -89,6 +91,21 @@ run_preflight_safety_check <- function(con, thresholds, today = toronto_today())
     } else {
       glue("{sum(blank$events)} events with a blank code, ",
            "on {dplyr::n_distinct(blank$day)} day(s)")
+    }
+  )
+
+  # Check 4 - error catalogue present ---------------------------------------------
+  #
+  # Without it the page still renders, but with no tooltips and an empty lookup.
+
+  record_check(
+    "error-catalogue",
+    "The error catalogue must be present and have entries",
+    passed = length(catalogue) > 0,
+    details = if (length(catalogue) > 0) {
+      glue("{length(catalogue)} codes in the catalogue")
+    } else {
+      "data/error-catalog.yml is missing or has no entries"
     }
   )
 

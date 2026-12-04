@@ -64,8 +64,12 @@ source("R/preflight.R")
 
 con <- connect_athena()
 
+# The built error catalogue in the publishing repo: one tooltip per code, and
+# the Error Lookup page. With no catalogue, preflight fails and the page says so.
+catalogue <- private_data("error-catalog.yml", read = yaml::read_yaml)
+
 # A failed check adds a banner. See R/preflight.R.
-preflight <- run_preflight_safety_check(con, thresholds)
+preflight <- run_preflight_safety_check(con, thresholds, catalogue)
 write_preflight_status(preflight, lifecycle)
 
 week <- report_week(toronto_today())
@@ -74,11 +78,6 @@ from <- min(weeks_needed(week, thresholds),
 
 errors <- dplyr::filter(error_rows(con, from), day <= week$end)
 sessions <- dplyr::filter(session_days(con, from), day <= week$end)
-
-# The built error catalogue in the publishing repo: one tooltip per code, and
-# the Error Lookup page. With no catalogue, codes have no tooltip and the page
-# says so.
-catalogue <- private_data("error-catalog.yml", read = yaml::read_yaml)
 messages <- code_messages(catalogue)
 
 # $primary in _theme.scss; ggplot and gt cannot read the scss.

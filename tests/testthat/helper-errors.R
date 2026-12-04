@@ -43,6 +43,9 @@ errors_rows <- function(days = errors_days()) {
   )
 }
 
+# One entry is enough: preflight only asks whether the catalogue has any.
+errors_catalogue_entries <- list("26" = list())
+
 errors_with_data <- function(errors = errors_rows(), sessions = errors_sessions()) {
   env <- load_dashboard("errors")
   stub(
@@ -53,8 +56,11 @@ errors_with_data <- function(errors = errors_rows(), sessions = errors_sessions(
 }
 
 run_errors_preflight <- function(env, thresholds = errors_thresholds,
+                                 catalogue = errors_catalogue_entries,
                                  today = errors_today) {
-  run_quietly(env$run_preflight_safety_check(NULL, thresholds, today = today))
+  run_quietly(env$run_preflight_safety_check(
+    NULL, thresholds, catalogue, today = today
+  ))
 }
 
 errors_features <- function(env, errors = errors_rows()) {
