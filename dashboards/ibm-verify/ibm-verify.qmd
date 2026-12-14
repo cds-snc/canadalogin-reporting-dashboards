@@ -288,6 +288,9 @@ uses the session it already has to vouch for the user, and IBM Verify records
 that as an **SSO event**. No password and no second factor are involved. We reserve 
 the phrase *sign in* for the thing a user does at the start of the process.
 
+The Online Services tab counts only **successful** SSO events. Failed ones are left out,
+since they would overstate how often users reached a service.
+
 ### Reading the numbers
 
 **"Authentication" counts authentication events. "Online Services" counts SSO events.** IBM 
@@ -835,7 +838,7 @@ rp_theme <- reactableTheme(
 service_weekly <- function(key) {
   service_daily(con, key) |>
     mutate(week = as.Date(cut(date, "week"))) |>
-    count(week, unit, wt = total_logins, name = "sso_events") |>
+    count(week, unit, wt = successful_logins, name = "sso_events") |>
     filter(week >= chart_start, week + 6L <= data_through)
 }
 
@@ -846,8 +849,8 @@ rp_rows <- lapply(rp_services, function(key) {
   window_rows <- in_window(daily, data_through)
   prior_rows <- in_window(daily, data_through - summary_window_days)
 
-  sso_events <- sum(window_rows$total_logins)
-  prior <- sum(prior_rows$total_logins)
+  sso_events <- sum(window_rows$successful_logins)
+  prior <- sum(prior_rows$successful_logins)
 
   tibble(
     service = key,
@@ -1154,7 +1157,8 @@ reactable(
 
 ::: {.figure-note}
 
-**Click a row** for its weekly chart and its calendar months. An *online service* is one
+**Click a row** for its weekly chart and its calendar months. SSO events are successful
+ones only. An *online service* is one
 relying party, and the *applications* inside it are the names IBM Verify knows it
 by. One online service can have several applications. CanadaLogin's own internal
 applications are left out, although they still count towards the CanadaLogin-wide
@@ -1164,7 +1168,7 @@ figures on the Authentication tab.
 users per application, so a user of two applications in one online service counts
 twice. For an online service with one application, the figure is exact.
 
-**These are not sign-ins.** An *SSO event* is a user reaching an online service on the
+**These are not sign-ins.** A *successful SSO event* is a user reaching an online service on the
 CanadaLogin session they already have, so no password and no second factor are
 involved. One sign-in can raise several. See the notes on the Overview tab.
 

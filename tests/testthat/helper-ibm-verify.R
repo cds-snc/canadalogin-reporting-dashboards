@@ -31,10 +31,10 @@ ibm_apps <- function(days = ibm_days, applications = ibm_applications) {
   tidyr::expand_grid(date = days, application_name = applications) |>
     dplyr::mutate(
       application_id = paste0("id-", application_name),
-      total_logins = 50,
+      total_logins = 60,
       unique_users = 40,
-      successful_logins = 45,
-      failed_logins = 5,
+      successful_logins = 50,
+      failed_logins = 10,
       mtd_unique_users = 400,
       ytd_unique_users = 1000
     )

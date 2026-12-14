@@ -79,7 +79,8 @@ test_that("email OTP is not a sign-in factor", {
 unit_rows <- tibble::tibble(
   date = as.Date(c("2026-07-10", "2026-07-20", "2026-09-05", "2026-08-15")),
   unit = c("a", "a", "a", "b"),
-  total_logins = c(10, 5, 7, 3),
+  successful_logins = c(10, 5, 7, 3),
+  total_logins = c(20, 10, 14, 6),
   mtd_unique_users = c(5, 8, 3, 4)
 )
 
@@ -90,8 +91,21 @@ test_that("latest_per_unit takes each unit's newest row in the span", {
 
 test_that("services_by_volume orders busiest first and drops unlabelled rows", {
   rows <- tibble::tibble(service_name = c("Quiet", "Busy", NA, "Busy"),
-                         total_logins = c(5, 10, 100, 10))
+                         successful_logins = c(5, 10, 100, 10))
   expect_identical(ibm$services_by_volume(rows), c("Busy", "Quiet"))
+})
+
+test_that("services_by_volume ranks on successful events, not total", {
+  rows <- tibble::tibble(service_name = c("Failing", "Steady"),
+                         total_logins = c(100, 20),
+                         successful_logins = c(10, 20))
+  expect_identical(ibm$services_by_volume(rows), c("Steady", "Failing"))
+})
+
+test_that("service_units ranks on successful events, not total", {
+  rows <- tibble::tibble(unit = c("a", "b"), total_logins = c(100, 20),
+                         successful_logins = c(10, 20))
+  expect_identical(ibm$service_units(rows), c("b", "a"))
 })
 
 test_that("service_units orders busiest first", {
@@ -114,14 +128,25 @@ test_that("external services leave out internal ones", {
 
 test_that("external services drop a service idle since active_since", {
   apps <- ibm_apps() |>
-    dplyr::mutate(total_logins = dplyr::if_else(
-      application_name == "app-b" & date >= as.Date("2026-08-01"), 0, total_logins
+    dplyr::mutate(successful_logins = dplyr::if_else(
+      application_name == "app-b" & date >= as.Date("2026-08-01"), 0, successful_logins
     ))
   env <- ibm_with_data(apps = apps)
   expect_setequal(env$external_services(NULL, active_since = as.Date("2026-08-01")),
                   "Service A")
   expect_setequal(env$external_services(NULL, active_since = as.Date("2026-07-31")),
                   c("Service A", "Service B"))
+})
+
+test_that("a service with only failed events since active_since is idle", {
+  apps <- ibm_apps() |>
+    dplyr::mutate(successful_logins = dplyr::if_else(
+      application_name == "app-b" & date >= as.Date("2026-08-01"), 0, successful_logins
+    ))
+  env <- ibm_with_data(apps = apps)
+  expect_true(all(apps$total_logins > 0))
+  expect_setequal(env$external_services(NULL, active_since = as.Date("2026-08-01")),
+                  "Service A")
 })
 
 test_that("service_daily shows a renamed application under its latest name", {

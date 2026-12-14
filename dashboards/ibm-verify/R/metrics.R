@@ -162,7 +162,7 @@ services_by_volume <- function(rows) {
   rows |>
     dplyr::filter(!is.na(service_name)) |>
     dplyr::group_by(service_name) |>
-    dplyr::summarise(sso_events = sum(total_logins), .groups = "drop") |>
+    dplyr::summarise(sso_events = sum(successful_logins), .groups = "drop") |>
     dplyr::arrange(dplyr::desc(sso_events)) |>
     dplyr::pull(service_name)
 }
@@ -178,7 +178,7 @@ external_services <- function(con, active_since = NULL) {
   rows <- dplyr::filter(labelled_app_logins(con), !is_internal)
   if (!is.null(active_since)) {
     active <- rows |>
-      dplyr::filter(date >= as.Date(active_since), total_logins > 0) |>
+      dplyr::filter(date >= as.Date(active_since), successful_logins > 0) |>
       dplyr::distinct(service_name)
     rows <- dplyr::semi_join(rows, active, by = "service_name")
   }
@@ -190,7 +190,7 @@ service_daily <- function(con, service) {
   labelled_app_logins(con) |>
     dplyr::filter(service_name == service) |>
     dplyr::mutate(unit = app_label) |>
-    dplyr::select(date, unit, total_logins, unique_users, successful_logins,
+    dplyr::select(date, unit, unique_users, successful_logins,
                   failed_logins, mtd_unique_users, ytd_unique_users)
 }
 
@@ -247,7 +247,7 @@ monthly_unit_sso_events <- function(rows, as_of) {
     dplyr::filter(date <= as_of) |>
     dplyr::mutate(month = as.Date(format(date, "%Y-%m-01"))) |>
     dplyr::group_by(month, unit) |>
-    dplyr::summarise(sso_events = sum(total_logins), .groups = "drop")
+    dplyr::summarise(sso_events = sum(successful_logins), .groups = "drop")
 
   tidyr::expand_grid(month = months, unit = service_units(rows)) |>
     dplyr::left_join(measured, by = c("month", "unit")) |>
@@ -290,7 +290,7 @@ monthly_unit_daily_share <- function(rows, as_of) {
 service_units <- function(rows) {
   rows |>
     dplyr::group_by(unit) |>
-    dplyr::summarise(sso_events = sum(total_logins), .groups = "drop") |>
+    dplyr::summarise(sso_events = sum(successful_logins), .groups = "drop") |>
     dplyr::arrange(dplyr::desc(sso_events)) |>
     dplyr::pull(unit)
 }

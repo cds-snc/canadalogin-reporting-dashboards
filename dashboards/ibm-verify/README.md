@@ -4,7 +4,8 @@ An internal-only dashboard reporting sign-in activity on CanadaLogin. It replace
 Power BI report "CanadaLogin Report - IBM Verify data". It covers:
 
 - **Overall activity**, users authenticating with CanadaLogin
-- **Services**, users *using* CanadaLogin to authenticate against a relying party
+- **Services**, users *using* CanadaLogin to authenticate against a relying party,
+  with successful SSO events counted per service
 - **Second factors**, weekly successful attempts per factor, passkey uptake as a
   share of them, and the factor mix over the summary window.
 
