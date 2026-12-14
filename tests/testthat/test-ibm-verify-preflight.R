@@ -94,7 +94,7 @@ ibm_sparse_apps <- function(n) {
     dplyr::filter(application_name != "app-b") |>
     dplyr::bind_rows(
       ibm_apps(days = sparse_days, applications = "app-b") |>
-        dplyr::mutate(total_logins = 5)
+        dplyr::mutate(successful_logins = 5)
     )
 }
 
@@ -180,8 +180,8 @@ test_that("plausibility fails when the success rate falls below the floor", {
 
 test_that("plausibility fails when a busy service's traffic collapses", {
   apps <- ibm_apps() |>
-    dplyr::mutate(total_logins = dplyr::if_else(
-      application_name == "app-b" & date > as.Date("2026-08-19"), 2, total_logins
+    dplyr::mutate(successful_logins = dplyr::if_else(
+      application_name == "app-b" & date > as.Date("2026-08-19"), 2, successful_logins
     ))
   result <- run_ibm_preflight(ibm_with_data(apps = apps))
   expect_identical(failed_slugs(result), "plausibility")
@@ -191,8 +191,9 @@ test_that("plausibility fails when a busy service's traffic collapses", {
 
 test_that("plausibility ignores a collapse in an internal service", {
   apps <- ibm_apps() |>
-    dplyr::mutate(total_logins = dplyr::if_else(
-      application_name == "cl-admin" & date > as.Date("2026-08-19"), 2, total_logins
+    dplyr::mutate(successful_logins = dplyr::if_else(
+      application_name == "cl-admin" & date > as.Date("2026-08-19"), 2,
+      successful_logins
     ))
   result <- run_ibm_preflight(ibm_with_data(apps = apps))
   expect_true(result$passed)
@@ -200,8 +201,8 @@ test_that("plausibility ignores a collapse in an internal service", {
 
 test_that("plausibility ignores a collapse in a service below the minimum volume", {
   apps <- ibm_apps() |>
-    dplyr::mutate(total_logins = dplyr::case_when(
-      application_name != "app-b" ~ total_logins,
+    dplyr::mutate(successful_logins = dplyr::case_when(
+      application_name != "app-b" ~ successful_logins,
       date > as.Date("2026-08-19") ~ 0.1,
       .default = 3
     ))

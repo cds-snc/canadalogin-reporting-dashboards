@@ -121,7 +121,7 @@ run_preflight_safety_check <- function(con,
       filter(!coalesce(is_internal, FALSE)) |>
       in_window(as_of) |>
       group_by(service_name, date) |>
-      summarise(sso_events = sum(total_logins), .groups = "drop_last") |>
+      summarise(sso_events = sum(successful_logins), .groups = "drop_last") |>
       summarise(active_days = sum(sso_events > 0),
                 sso_events = sum(sso_events), .groups = "drop")
   }
