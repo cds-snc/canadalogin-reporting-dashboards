@@ -78,8 +78,7 @@
   description: >-
     **Note.** This funnel measures users who are migrating a legacy credential
     to CanadaLogin and already have a CanadaLogin account. It is the smaller
-    migration funnel, about 30 percent of migration starters in the four weeks
-    before migration was turned off.
+    migration funnel, about 11 percent of users at the migration prompt.
 
 - funnel: migration_new_to_cl
   description: >-
