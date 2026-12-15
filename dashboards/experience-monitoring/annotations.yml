@@ -97,6 +97,14 @@
     Migration was turned off in production. These funnels have almost no
     starters after this date.
 
+- funnel: [migration_existing_to_cl, migration_new_to_cl]
+  start: 2026-12-16
+  chart: false
+  description: >-
+    Both migration funnels were redefined to start at the migration prompt.
+    The old existing-account funnel also counted some new sign-ups, so it
+    overstated existing accounts. Earlier days keep the old definitions.
+
 - funnel: sign_up
   start: 2026-09-17
   end: 2026-10-01
