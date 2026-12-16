@@ -213,35 +213,12 @@ test_that("every key of the built catalogue gets a message", {
   expect_setequal(codes, names(errors_catalogue))
 })
 
-test_that("one text shows on one line, then the cause", {
-  expect_identical(
-    message_of("6"),
-    'Shows: "Invalid password."\nCause: The password is the example one.'
-  )
+test_that("one text shows alone, without the cause", {
+  expect_identical(message_of("6"), "Invalid password.")
 })
 
-test_that("several messages are listed one a line, without their forms", {
-  expect_identical(message_of("CSIBN0021E"), paste(
-    "Shows (2 messages):",
-    '- "Code is invalid."',
-    '- "Invalid code. 3 left."',
-    "Cause: The code does not match.",
-    sep = "\n"
-  ))
-})
-
-test_that("one English repeated with different French per form is listed once", {
-  catalogue <- list(X = list(
-    shows = list(
-      list(en = "Cancelled.", fr = "Annulée.", where = list("signin")),
-      list(en = "Cancelled.", fr = "Annulé.", where = list("passwordrecovery"))
-    ),
-    cause = "The user cancelled."
-  ))
-  expect_identical(
-    env$code_messages(catalogue)$message,
-    'Shows: "Cancelled."\nCause: The user cancelled.'
-  )
+test_that("of several messages, only the first shows", {
+  expect_identical(message_of("CSIBN0021E"), "Code is invalid.")
 })
 
 test_that("a YAML 1.1 built file keeps words like No and off as text", {
@@ -252,26 +229,23 @@ test_that("a YAML 1.1 built file keeps words like No and off as text", {
   ), path)
   messages <- env$code_messages(yaml::read_yaml(path))
   expect_identical(messages$error_code, "No")
-  expect_identical(messages$message, 'Shows: "Yes"\nCause: off')
+  expect_identical(messages$message, "Yes")
 })
 
-test_that("a missing cause says so", {
-  expect_match(message_of("NO_CAUSE"), "Cause: (No cause on record)", fixed = TRUE)
+test_that("a missing cause does not show", {
+  expect_identical(message_of("NO_CAUSE"), "Something went wrong.")
 })
 
-test_that("a missing text says so", {
-  expect_match(message_of("CAUSE_ONLY"), "Shows: (No text on record)", fixed = TRUE)
+test_that("a missing text says so, even with a cause", {
+  expect_identical(message_of("CAUSE_ONLY"), "(No text on record)")
 })
 
-test_that("a stub says it has neither text nor cause", {
-  expect_identical(message_of("STUB"), "(No text or cause on record)")
+test_that("a stub says it has no text", {
+  expect_identical(message_of("STUB"), "(No text on record)")
 })
 
 test_that("a renamed code leads with its new name, then the new code's text", {
-  expect_identical(message_of("OLD_NAME"), paste(
-    "Renamed to 6.", 'Shows: "Invalid password."',
-    "Cause: The password is the example one.", sep = "\n"
-  ))
+  expect_identical(message_of("OLD_NAME"), "Renamed to 6.\nInvalid password.")
 })
 
 test_that("API ids match GA's form; the zero-padded alias does not", {
@@ -302,7 +276,7 @@ test_that("the built file as yaml reads it gives the same messages", {
   ), path)
   messages <- env$code_messages(yaml::read_yaml(path))
   expect_identical(messages$error_code, "6")
-  expect_match(messages$message, 'Shows: "Invalid password."', fixed = TRUE)
+  expect_identical(messages$message, "Invalid password.")
 })
 
 test_that("a code with a message gets an escaped tooltip", {
