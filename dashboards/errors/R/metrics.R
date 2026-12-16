@@ -168,31 +168,19 @@ no_messages <- tibble::tibble(error_code = character(), message = character())
 no_message <- "(No error message on record)"
 
 # Bracketed, like no_message, for the gaps inside an entry.
-no_entry_text <- "(No text or cause on record)"
 no_text <- "(No text on record)"
 no_cause <- "(No cause on record)"
 
-# The tooltip for one entry of the built catalogue: what the user saw, then
-# why. Several messages are listed one a line; an English message the
-# catalogue repeats with different French on other forms is listed once. A
-# renamed code leads with its new name.
+# The tooltip for one entry of the built catalogue: the first English message
+# the user saw, without the cause. A renamed code leads with its new name.
 entry_message <- function(entry) {
   shows <- entry$shows %||% list()
   lines <- character()
   if (!is.null(entry$renamed_to)) {
     lines <- paste0("Renamed to ", entry$renamed_to, ".")
   }
-  if (length(shows) == 0 && is.null(entry$cause)) {
-    return(paste(c(lines, no_entry_text), collapse = "\n"))
-  }
-  texts <- unique(purrr::map_chr(shows, \(item) paste0('"', item$en, '"')))
-  lines <- c(lines, switch(
-    as.character(min(length(texts), 2L)),
-    "0" = paste("Shows:", no_text),
-    "1" = paste("Shows:", texts),
-    "2" = c(paste0("Shows (", length(texts), " messages):"), paste("-", texts))
-  ))
-  c(lines, paste("Cause:", entry$cause %||% no_cause)) |> paste(collapse = "\n")
+  text <- if (length(shows) > 0) shows[[1]]$en
+  paste(c(lines, text %||% no_text), collapse = "\n")
 }
 
 # One tooltip per code from the built error catalogue, error-catalog.yml,
