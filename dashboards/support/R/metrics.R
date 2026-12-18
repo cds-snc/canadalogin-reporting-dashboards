@@ -391,7 +391,7 @@ topic_patterns <- c(
     "Email verification problems",
   "Difficulties When Signing [Ii]n|Technical Difficulties|Creating a Password" =
     "Sign-in problems",
-  "Outage" =
+  "Outage|Disruption" =
     "Service outages",
   "Follow-Up Procedure" =
     "Follow-up requests",
