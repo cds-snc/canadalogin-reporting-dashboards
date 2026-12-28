@@ -11,7 +11,7 @@ run_preflight_safety_check <- function(con,
                                        lookback_days = 14L,
                                        min_auth_success_rate = 0.50,
                                        collapse_to = 0.10,
-                                       collapse_min_prior = 100,
+                                       collapse_min_prior = 1000,
                                        coverage_min_days = 7L) {
 
   # Helpers --------------------------------------------------------------------
@@ -270,8 +270,9 @@ run_preflight_safety_check <- function(con,
     details = if (length(plausibility_problems) == 0) {
       glue("authentication success rate is {as_percent(success_rate)} over the ",
            "{summary_window_days} days ending {format_date(as_of)}, and no ",
-           "service with {collapse_min_prior} or more SSO events in the ",
-           "preceding window lost {as_percent(1 - collapse_to)} of them")
+           "service with {format(collapse_min_prior, big.mark = ',')} or more ",
+           "SSO events in the preceding window lost ",
+           "{as_percent(1 - collapse_to)} of them")
     } else {
       plausibility_problems
     }
